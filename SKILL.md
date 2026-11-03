@@ -26,6 +26,7 @@ Read any saved engineering profile first. Reuse settled choices rather than repe
 - **Architecture:** if documents do not establish it, ask the user. Present a recommendation appropriate to the existing code, alternatives (for example TCA, observable models, or MVVM) and free-text input. A linked package alone is not a decision.
 - **SDD:** on first setup offer lightweight Markdown, OpenSpec, Spec Kit and a custom choice, with a recommendation. An explicit user choice takes precedence over the default and over existing incomplete scaffolding.
 - **Scope:** identify the product purpose, existing folder conventions and the desired verification baseline. If product exploration is deferred, record that boundary rather than inventing features.
+- **Accessibility:** reuse saved per-feature choices. For an unset policy, apply the MVP defaults in [references/accessibility.md](references/accessibility.md): accessibility adaptation is off, Dynamic Type uses fixed text sizing, and UI-test identifiers remain available. This default does not need another questionnaire.
 - **Execution:** preserve or determine CI provider, shared-machine concurrency budget and required checks. Ask only about material ambiguities; infer reversible details from the repository and user's language.
 
 Use short rounds of dependent questions with recommended answers. Facts obtainable from files or tools are your responsibility. Preserve answers in a small engineering profile within the repository's existing docs convention. Keep machine-specific paths and simulator identifiers in ignored local state.
@@ -49,6 +50,8 @@ Use [references/documents.md](references/documents.md) to create or reconcile:
 
 Establish ongoing documentation maintenance in the generated agent instructions and selected workflow: assess affected documents at task start, record agreed decisions and verified knowledge as work proceeds, and reconcile documentation before completion. Require a brief documentation-impact result in the task evidence, including a reason when no update is needed. Follow the canonical ownership and history rules in `references/documents.md`.
 
+Read [references/accessibility.md](references/accessibility.md) when recording the accessibility policy and generating UI instructions. Put the effective feature states and a pointer to the saved policy in `AGENTS.md`. Carry the fixed-text behavior, independent enablement and matching verification scope into any UI work authorized by the preparation scope.
+
 Continue the existing source tree. Add a new directory when it has a concrete role; do not replace a user's organization with a preferred architecture template. Do not call a placeholder view an exemplary module. Create a small behaviorally tested example only if it is within the agreed scope.
 
 For build/test infrastructure read [references/ios-harness.md](references/ios-harness.md). Optional reusable implementation is under `assets/harness/`; copy only needed resources, adapt the detected manifest, and verify them in the destination. Keep repository scripts self-contained after installation.
@@ -64,6 +67,7 @@ Use installed toolchains where compatible. Pin newly required local development 
 5. Check repeatability: a second preparation with the same decisions preserves manual content and introduces no duplicate instructions, directories or semantic changes.
 6. Review the final diff against the initial state; report skipped or blocked checks explicitly. Missing tests are not passing tests.
 7. Confirm the generated instructions make documentation maintenance part of future tasks, with canonical locations, shared-file ownership and a completion check. Do not require meaningless edits for tasks with no documentation impact.
+8. Confirm the saved accessibility policy, generated instructions, authorized UI changes and required checks agree. When Dynamic Type is off, verify the fixed-size contract with the bounded check in `references/accessibility.md`; run feature-specific adaptation checks only for enabled features. UI-test identifiers are independent of VoiceOver enablement.
 
 Use [references/acceptance.md](references/acceptance.md) for meaningful fixture scenarios when validating this workflow or substantial changes to it. Simple documentation edits do not require a full simulator run.
 

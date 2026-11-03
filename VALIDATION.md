@@ -25,3 +25,20 @@ Client discovery proves that the installed versions recognize the skill. A compl
 ## License follow-up
 
 On 2026-10-19 the owner selected MIT. Added `LICENSE` with copyright `2026 gwair1989` and updated README. The license text matches GitHub's MIT template with those placeholders filled; package validation and `git diff --check` passed. Runtime code is unchanged, so the harness tests and client discovery checks above were not repeated.
+
+## MVP accessibility policy — 2026-11-03
+
+Added a project-local per-feature policy contract, fixed text sizing for Dynamic Type off, independent later enablement and UI-test identifiers that remain independent of VoiceOver. This update changes skill instructions and references; the runner and probe are unchanged.
+
+| Check | Result |
+| --- | --- |
+| Package validator | Passed: metadata, local references, syntax/config checks and read-only discovery fixture |
+| Skill Creator validator | Passed in an isolated Python environment with PyYAML |
+| Bundled harness suite | 9 tests passed |
+| Diff whitespace check | Passed |
+| Baseline instruction scenario | The previous instructions left accessibility undecided, proposed another interview and additional labeling checks; they did not establish a fixed-text default |
+| Updated instruction scenario | Produced explicit off defaults, a project-local policy and AGENTS entry, fixed-size guidance, stable locale-independent identifiers and bounded verification |
+| Selective enablement and preservation | Instruction scenarios kept fixed text for VoiceOver-only enablement, restored scaling for Dynamic-Type-only enablement, preserved a saved mixed policy on rerun and respected documentation-only scope |
+| Independent documentation review | No actionable findings |
+
+The behavioral checks were agent interpretations of a hypothetical SwiftUI MVP, not an executed project preparation. One baseline response and one updated response covering the initial scenario and four follow-up cases were reviewed; these were not repeated statistical trials. No app source was generated or changed, no simulator/UI/audit checks ran, and no new client discovery check was performed for this policy update. Package checks and interpretation scenarios do not prove actual fixed sizing or accessibility support in an app; preparation must record that app's own implementation and evidence.

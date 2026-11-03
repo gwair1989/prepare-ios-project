@@ -30,6 +30,8 @@ The default bundled runner permits one heavy invocation across participating rep
 
 Use behavior tests at stable boundaries. For TCA, test state transitions/effects with injected clients. Isolate defaults suites, files, clocks, UUIDs and service doubles. Add a small UI smoke only for a meaningful agreed user flow. Swift Testing parallelism inside one process is distinct from Xcode workers and separate agents.
 
+Scope UI checks to the saved [accessibility policy](accessibility.md). UI automation keeps stable, nonlocalized accessibility identifiers even when VoiceOver adaptation is off. For Dynamic Type off, use the bounded fixed-size check; optional audits and accessibility device/text-size matrices become required only for their enabled features.
+
 Keep raw xcodebuild output and its actual status. xcbeautify is presentation; it cannot turn a failed build green. Save xcresult, inspect a nonzero executed test count and report skipped/failed required tests. Record the tested revision and a fingerprint when the checkout is dirty. Re-run if relevant inputs change during verification.
 
 Preserve signing configuration. Command-local simulator signing overrides are sufficient for ordinary simulator checks. If a locked dependency's macro requires trust, investigate the exact error and use an explicit documented, command-scoped policy; avoid changing global Xcode validation preferences.

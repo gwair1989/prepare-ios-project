@@ -13,6 +13,7 @@ Keep AGENTS brief enough to read at task start. Include the commands and non-obv
 - Where the product scope, architecture and active specs live, with conditions for reading each.
 - How to run the real build and verification, and where evidence is stored.
 - Architecture boundaries and a real exemplary path when one exists.
+- Effective accessibility feature states and a pointer to the saved policy, following [accessibility.md](accessibility.md). UI changes must consult that policy before choosing typography, adaptation work or checks.
 - Ownership of shared files, local state and simulators.
 - Completion criteria and excluded areas such as signing or production migrations when relevant.
 
@@ -22,7 +23,7 @@ README should help a new human start the project. Deeper documents hold product 
 
 ## Saved decisions
 
-The engineering profile records: architecture and evidence/confirmation, SDD choice, directory roles, deployment baseline, documentation language, CI provider, required gates, allowed setup scope, concurrency limit and deferred product decisions. Runtime UDIDs, logs and absolute host paths belong in ignored local state.
+The engineering profile records: architecture and evidence/confirmation, SDD choice, directory roles, deployment baseline, documentation language, CI provider, required gates, allowed setup scope, concurrency limit, the per-feature accessibility policy and deferred product decisions. The accessibility record includes the fixed text baseline, implementation location and deferred work, using [accessibility.md](accessibility.md). Runtime UDIDs, logs and absolute host paths belong in ignored local state.
 
 On rerun compare desired state with existing state before editing. Preserve manual additions. Never append a second rules block to avoid reconciling the first. A migration of the canonical spec location must leave a pointer, not two maintained copies.
 

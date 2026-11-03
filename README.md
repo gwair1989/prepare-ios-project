@@ -8,6 +8,7 @@ It discovers the project and installed tools, preserves your folders and archite
 
 - A practical `README.md`, compact `AGENTS.md`, and relative `CLAUDE.md → AGENTS.md` link after preserving existing instructions.
 - An engineering profile and a documentation maintenance workflow.
+- A saved accessibility policy: MVP defaults keep text fixed and defer accessibility adaptation, with independent feature enablement later and stable identifiers for UI tests. Existing explicit choices are preserved. See [the policy](references/accessibility.md).
 - Your chosen architecture, SDD workflow and CI provider. Existing decisions are reused; missing architecture and workflow choices are discussed with you.
 - Shared schemes, real test targets and repeatable bootstrap/build/test/verify entry points as needed.
 - Separate build artifacts and owned simulators, with a machine lock for participating heavy jobs.
