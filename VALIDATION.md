@@ -42,3 +42,37 @@ Added a project-local per-feature policy contract, fixed text sizing for Dynamic
 | Independent documentation review | No actionable findings |
 
 The behavioral checks were agent interpretations of a hypothetical SwiftUI MVP, not an executed project preparation. One baseline response and one updated response covering the initial scenario and four follow-up cases were reviewed; these were not repeated statistical trials. No app source was generated or changed, no simulator/UI/audit checks ran, and no new client discovery check was performed for this policy update. Package checks and interpretation scenarios do not prove actual fixed sizing or accessibility support in an app; preparation must record that app's own implementation and evidence.
+
+## Shared Codex / Claude Code package — 2026-12-04
+
+Prepared in a separate checkout based on `d334e68f6f6e697074501b049643d4d7676b8e5f`. Added the host guide, instruction lifecycle and scoped audit/migration guidance, proportional verification, a Codemagic distribution example and a portable-path fixture. Existing accessibility defaults, runner, installer and probe behavior remain unchanged.
+
+| Check | Result |
+| --- | --- |
+| Package validator | PASS: 22 files and 25 local links; existing read-only discovery fixture |
+| Portable-path fixture | PASS: one package exposed at both client paths, helper use from a different project cwd, relocation of relative symlink, target preservation, no dependency on Codex UI metadata |
+| Skill Creator quick validator | PASS using PyYAML in an isolated temporary uv environment |
+| Codex CLI 0.173.0-alpha.4.1 discovery | PASS: `skills/list` returned the prepared checkout's exact SKILL.md path, enabled, repo scope; the older personal installation was separately visible |
+| Claude Code 2.1.323 discovery | PASS: initialization returned `prepare-ios-project` as a project command with the expected description; only project settings were enabled |
+| Codemagic asset | YAML parsed; five shell blocks passed `bash -n`; structural comparison with the supplied file confirmed only intended substitutions; original project/account identifiers absent |
+| Harness baseline | Eight of nine tests passed in sandbox; the cleanup test hit a sandbox prohibition on `ps`. That one test subsequently passed with process inspection permitted. Runtime harness/test files are unchanged from the baseline |
+| Diff check | `git diff --check` passed |
+
+Client discovery used temporary project directories exposing the prepared package through symlinks. Only initialize and skill-list operations were sent: no model task, application preparation or publishing was requested. Claude initialization disabled hooks and MCP loading. Codex initialization initially required access to its own state database outside the sandbox; the permitted retry succeeded. No shared client configuration or installed skill was replaced.
+
+The fixtures validate filesystem portability, not automatic instruction reload or agent judgment. New behavioral scenarios are documented but were not executed as model tasks in either client. No iOS build, simulator test, cloud CI run or TestFlight submission was performed for this update. The broader proposed probe/runner changes remain separate work.
+
+## Five documentation additions — 2026-12-04
+
+Applied the reusable findings from the health and wardrobe documentation review to existing references: focused reading, behavior/risk-based check selection, tests sensitive to the intended defect, diagnosis of recurring tooling failures, and compatible cache reuse with durable evidence before cleanup. Updated acceptance scenarios 7 and 14 and added 20–22; the list now contains 22 scenarios.
+
+| Check | Result |
+| --- | --- |
+| Package validator | PASS: 22 files, 25 local links, Python/JSON checks and executable helper permissions |
+| Existing fixtures | PASS: read-only discovery with staged/unstaged preservation; both client paths, unrelated cwd with spaces and relocation |
+| Skill Creator quick validator | PASS using the previously cached isolated PyYAML environment, offline |
+| Change scope | Only three references and this validation record changed; no package files, mandatory tools or dependencies added |
+| Acceptance review | All five additions map to scenarios 7, 14 and 20–22; existing required gates and small-project exceptions are preserved |
+| Diff whitespace check | PASS |
+
+The acceptance review checked the scenario definitions against the instructions; it did not execute new agent tasks. Runtime scripts, tests, host installation guidance and entry points are unchanged, so harness tests and live client discovery were not repeated for these documentation additions. Their earlier results remain recorded above. No iOS build, simulator test or cloud run was performed.

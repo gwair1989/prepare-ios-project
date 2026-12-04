@@ -1,0 +1,78 @@
+# Заготовка на основе существующего codemagic.yaml.
+# Замените все значения <...> перед использованием.
+# Имена интеграции, профиля и сертификата должны совпадать с именами в Codemagic.
+# PROJECT_BUILD_NUMBER предоставляется окружением CI и должен быть целым числом > 0.
+# Swift-скрипт подготовки проекта должен существовать в вашем репозитории;
+# его реализация в эту заготовку не входит.
+workflows:
+  ios-native-quick-start:
+    name: iOS Native
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: "<APP_STORE_CONNECT_INTEGRATION_NAME>"
+
+    environment:
+      ios_signing:
+        provisioning_profiles:
+          - "<PROVISIONING_PROFILE_REFERENCE_NAME>"
+        certificates:
+          - "<DISTRIBUTION_CERTIFICATE_REFERENCE_NAME>"
+
+      vars:
+        BUNDLE_ID: "<APP_BUNDLE_ID>" # Например: com.example.myapp
+        XCODE_PROJECT: "<PROJECT_NAME>.xcodeproj"
+        XCODE_SCHEME: "<SHARED_SCHEME_NAME>"
+        APP_STORE_APPLE_ID: "<APP_STORE_APPLE_ID>" # Числовой Apple ID приложения в App Store Connect.
+      xcode: "<XCODE_VERSION>" # Версия Xcode, доступная в Codemagic и подходящая проекту.
+
+    scripts:
+      - name: Clean Derived Data
+        script: |
+          rm -rf ~/Library/Developer/Xcode/DerivedData
+
+      - name: Enable Swift macros for CI
+        script: |
+          defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
+          defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidation -bool YES
+
+      - name: Set up provisioning profiles settings on Xcode project
+        script: |
+          set -euo pipefail
+          xcrun swift "$CM_BUILD_DIR/<PATH_TO_PREPARE_XCODE_PROJECT_SCRIPT>.swift" "$CM_BUILD_DIR/$XCODE_PROJECT"
+          xcode-project use-profiles \
+            --project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            --archive-method app-store \
+            --code-signing-setup-verbose-logging
+
+      - name: Resolve Swift Package dependencies
+        script: |
+          xcodebuild -resolvePackageDependencies \
+            -project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -onlyUsePackageVersionsFromResolvedFile
+
+      - name: Build ipa for distribution
+        script: |
+          set -euo pipefail
+          case "${PROJECT_BUILD_NUMBER:-}" in
+            ''|*[!0-9]*) echo "PROJECT_BUILD_NUMBER must be a positive integer" >&2; exit 1 ;;
+          esac
+          test "$PROJECT_BUILD_NUMBER" -gt 0
+          echo "Archiving with CFBundleVersion=$PROJECT_BUILD_NUMBER"
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME" \
+            --archive-xcargs "COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false

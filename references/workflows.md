@@ -2,7 +2,7 @@
 
 All branches link intent → acceptance scenarios → bounded implementation → evidence. Keep a quick path for a small fix; a large PRD is not required for a typo.
 
-For every branch include documentation impact in task planning and completion: list affected canonical docs and update them with the implementation, or briefly record why no update is required. Evidence must state the result. Keep accepted behavior, current guides and historical verification distinct, following `documents.md`.
+For every branch follow the maintenance and convention-change contract in [documents.md](documents.md). Include documentation impact and actual convention checks in task evidence; a small fix needs only a brief record. Rule migrations use the selected workflow with explicit scope and acceptance, not a second spec system.
 
 ## Lightweight Markdown
 

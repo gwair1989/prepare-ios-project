@@ -6,8 +6,8 @@ It discovers the project and installed tools, preserves your folders and archite
 
 ## What it prepares
 
-- A practical `README.md`, compact `AGENTS.md`, and relative `CLAUDE.md → AGENTS.md` link after preserving existing instructions.
-- An engineering profile and a documentation maintenance workflow.
+- A practical `README.md`, compact `AGENTS.md`, and shared CLAUDE link or import wrapper preserving client-specific instructions.
+- An engineering profile, small maintained ruleset, scoped audit/migration contract and separate convention-check evidence.
 - A saved accessibility policy: MVP defaults keep text fixed and defer accessibility adaptation, with independent feature enablement later and stable identifiers for UI tests. Existing explicit choices are preserved. See [the policy](references/accessibility.md).
 - Your chosen architecture, SDD workflow and CI provider. Existing decisions are reused; missing architecture and workflow choices are discussed with you.
 - Shared schemes, real test targets and repeatable bootstrap/build/test/verify entry points as needed.
@@ -18,58 +18,27 @@ The skill adapts to your repository; it does not impose TCA, OpenSpec or a parti
 
 ## Install
 
-### Codex
+Use one package for both clients. Follow [the host guide](references/hosts.md) for fresh or existing installations, personal or project scope, and discovery checks. Existing installations and local edits are preserved; no duplicate client-specific skill is needed.
 
-Clone the repository as a real directory in the personal skills location:
-
-```sh
-mkdir -p "$HOME/.agents/skills"
-git clone https://github.com/gwair1989/prepare-ios-project.git "$HOME/.agents/skills/prepare-ios-project"
-```
-
-Start a new Codex session if the skill is not visible in the current one. In your iOS project's chat:
+In an iOS project, invoke:
 
 ```text
-Use $prepare-ios-project to prepare this project for agent work and SDD.
-Preserve the existing folder structure and read our saved decisions first.
+Codex: $prepare-ios-project Prepare this project for agent work and SDD.
+Claude Code: /prepare-ios-project Prepare this project for agent work and SDD.
 ```
 
-### Claude Code
-
-For Claude Code alone, clone into its personal skills location:
-
-```sh
-mkdir -p "$HOME/.claude/skills"
-git clone https://github.com/gwair1989/prepare-ios-project.git "$HOME/.claude/skills/prepare-ios-project"
-```
-
-For **both clients on one machine**, use the Codex installation above and expose the same directory to Claude Code:
-
-```sh
-mkdir -p "$HOME/.claude/skills"
-ln -s "$HOME/.agents/skills/prepare-ios-project" "$HOME/.claude/skills/prepare-ios-project"
-```
-
-Choose one Claude Code installation method. These commands assume the destination does not already exist; preserve an existing installation and any local changes before reconciling it. Do not force replacement of another skill directory.
-
-Open Claude Code in your iOS project and run:
-
-```text
-/prepare-ios-project Prepare this project for agent work and SDD, preserving its structure.
-```
-
-The shared installation keeps one source of truth. `agents/openai.yaml` supplies Codex UI metadata; Claude Code reads the same `SKILL.md` without a separate prompt or plugin. Standard `name` and `description` frontmatter are used, without host-specific dynamic substitutions or permission overrides.
+Both use the same SKILL.md and supporting files. Codex UI metadata is optional; installed MCP servers are optional. The skill uses available host tools and CLI fallbacks.
 
 ## Workflow
 
-1. Inspect the existing project, instructions, tools and verification gaps.
+1. Establish the requested scope, then inspect the existing project, instructions, tools and verification gaps.
 2. Resolve missing architecture, SDD, product scope and execution choices in short question rounds.
 3. Record the change contract using the selected SDD workflow.
 4. Prepare documentation and project commands while preserving existing work.
 5. Run applicable verification, check resource ownership and record results.
 6. Reconcile documentation and hand off the evidence.
 
-Installation does not execute this workflow. Invoke the skill in the target project to start preparation. The agent operates within its session's permissions; discovery of a tool does not prove that the tool can complete an operation.
+Review/documentation-only tasks do not trigger full infrastructure setup. Installation does not execute this workflow. Invoke the skill in the target project to start preparation. The agent operates within its session's permissions; discovery of a tool does not prove that the tool can complete an operation.
 
 ## Requirements and optional assets
 
@@ -83,6 +52,10 @@ python3 /path/to/prepare-ios-project/scripts/probe.py /path/to/ios-project
 
 Participating wrappers serialize heavy jobs for the same user and isolate writable paths. They cannot coordinate tools that bypass the wrappers. Preparing CI configuration does not connect accounts or publish an app.
 
+## Codemagic example
+
+An optional [distribution YAML template](assets/ci/codemagic.example.yaml) retains a supplied workflow with project/account values replaced by named placeholders. Read [the adaptation guide](references/codemagic.md) for required inputs, the unbundled Swift helper, and the distinction between configuration checks and publishing. The skill does not select Codemagic unless the project/user does.
+
 ## Maintain and verify this skill
 
 From this repository:
@@ -92,7 +65,7 @@ python3 scripts/validate.py
 python3 -m unittest discover -s assets/harness/scripts/tests -v
 ```
 
-The first command checks portable package metadata, local references, example JSON and a read-only discovery fixture. The second exercises the bundled runner's locking, cleanup and failure behavior. Neither command builds an iOS app or proves an agent can complete a full preparation task.
+The first command checks portable package metadata, local references, example JSON, read-only discovery and shared-client path fixtures (including relocation and operation without Codex UI metadata). The second exercises the bundled runner's locking, cleanup and failure behavior. Neither command builds an iOS app or proves an agent can complete a full preparation task.
 
 For updates, inspect `git status` and preserve any local customizations, then use `git pull --ff-only` in the installation. A shared Claude Code link sees the same update.
 

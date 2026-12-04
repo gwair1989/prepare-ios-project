@@ -4,7 +4,7 @@
 
 Use the portable filenames `README.md`, `AGENTS.md` and `CLAUDE.md`. Inspect case variants and symlinks before creating anything. Preserve unrelated content; resolve conflicting instructions with the user when the intended rule is unclear.
 
-`CLAUDE.md -> AGENTS.md` is a relative link committed with the repository. Verify it resolves within the checkout and its bytes equal the canonical file. If an existing regular CLAUDE file contains unique rules, merge them into the appropriate canonical document before replacing it. On a host that cannot preserve symlinks, an ordinary CLAUDE file containing `@AGENTS.md` is a supported fallback, documented as such.
+For shared-only content, `CLAUDE.md -> AGENTS.md` is a relative link committed with the repository. Verify it resolves within the checkout and its bytes equal the canonical file; edit the canonical target rather than writing through the link. Merge shared rules from an existing CLAUDE file without losing unique content. If it contains Claude-specific imports or instructions, retain a thin CLAUDE entry point with `@AGENTS.md` and those instructions. This import is also the fallback when symlinks cannot be preserved. Keep an already verified loading arrangement; do not flatten host-specific rules into the shared file. See [hosts.md](hosts.md).
 
 ## Entry point content
 
@@ -20,6 +20,22 @@ Keep AGENTS brief enough to read at task start. Include the commands and non-obv
 Use nested instructions only when a subtree genuinely has different rules. Avoid full generated trees, tutorial prose, tool catalogs and duplicated policy. Instructions describe intent; scripts and tests enforce measurable rules.
 
 README should help a new human start the project. Deeper documents hold product context, architecture, engineering choices, testing and troubleshooting. Prefer existing filenames and navigation. Empty speculative directories are not useful preparation.
+
+## Instruction lifecycle and change scope
+
+Start with the smallest useful ruleset. Add a rule for an accepted constraint or an observed recurring problem, not for every incidental mistake. Reconcile an existing rule before adding another; remove obsolete instructions when their underlying decision changes. Do not restate basic Swift conventions or copy whole implementations into AGENTS.
+
+For a complex pattern, point to a real file or symbol, say when to read it and which decisions it illustrates. Existing code is evidence of practice, not permission to copy known defects or override accepted requirements. Keep examples current when the referenced implementation changes.
+
+Generated instructions must give future tasks a short reading route: current entry point and applicable subtree rules, the relevant feature or policy, then focused source and tests. Read maps when the location is unknown and setup guides for setup/tooling work; open history only when needed to resolve the task. Keep accepted specs discoverable and use targeted sections of large files. Initial preparation still inspects the repository's setup. Reuse existing documents rather than requiring a new map or cheatsheet for every feature.
+
+When rules change during an active task, reread the changed instructions and reassess affected decisions. This is a behavioral contract, not a guarantee of automatic reload; do not reread every reference for every tool call.
+
+For normal tasks, apply conventions to new and substantively changed code and necessary related references. Report relevant violations outside the task without starting a project-wide refactor. An audit alone reports findings; an explicit audit-and-fix or migration request authorizes changes within its stated scope. When a convention changes, record its rationale, affected scope, exceptions and migration checks in the existing change or engineering document, not a new rule registry.
+
+Resolve conflicting requested behavior and rules using current user intent and accepted decisions. Ask only about consequential ambiguity. Do not introduce aliases or wrappers solely to disguise a conflict; compatibility aliases with a real requirement remain valid.
+
+For important conventions, identify an actual check: an existing linter, test, focused script or review of the diff against the architecture guide. Record that outcome separately from build/test results, including unverified rules and accepted exceptions. A short task can use a brief evidence paragraph; do not create a universal architecture checker or duplicate testing documentation.
 
 ## Saved decisions
 

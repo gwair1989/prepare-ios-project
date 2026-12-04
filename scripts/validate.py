@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -73,6 +74,36 @@ def check_probe():
         require(run(["git", "status", "--porcelain"], project) == status, "Probe changed Git status")
 
 
+def check_portable_paths():
+    """Exercise helpers via both client locations without launching either client."""
+    with tempfile.TemporaryDirectory(prefix="ios-skill-hosts-") as temporary:
+        base = Path(temporary) / "Repository With Spaces"
+        package = base / ".agents/skills" / NAME
+        shutil.copytree(ROOT, package, ignore=shutil.ignore_patterns(*IGNORED))
+        claude = base / ".claude/skills" / NAME
+        claude.parent.mkdir(parents=True)
+        claude.symlink_to(Path("../../.agents/skills") / NAME)
+        project = base / "Target App"
+        project.mkdir()
+        (project / "README.md").write_text("Unrelated project working directory.\n")
+        require((claude / "SKILL.md").read_bytes() == (package / "SKILL.md").read_bytes(),
+                "Client entries do not share one package")
+        # Codex UI metadata is not needed to use the workflow's helper paths.
+        (package / "agents/openai.yaml").unlink()
+        before = snapshot(project)
+        for entry in (package, claude):
+            result = json.loads(run([sys.executable, str(entry / "scripts/probe.py"), str(project)], project))
+            require(result["root"] == str(project.resolve()), "Helper used package cwd instead of project")
+        moved = Path(temporary) / "Moved Repository"
+        base.rename(moved)
+        linked = moved / ".claude/skills" / NAME
+        require((linked / "SKILL.md").is_file(), "Relative client link broke after relocation")
+        project = moved / "Target App"
+        result = json.loads(run([sys.executable, str(linked / "scripts/probe.py"), str(project)], project))
+        require(result["root"] == str(project.resolve()), "Moved helper resolved wrong target")
+        require(snapshot(project) == before, "Host-path fixture changed the target project")
+
+
 def main():
     skill = (ROOT / "SKILL.md").read_text()
     frontmatter = re.match(r"\A---\n(.*?)\n---\n", skill, re.S)
@@ -104,8 +135,10 @@ def main():
     for relative in ["scripts/probe.py", "assets/harness/scripts/agent.py", "assets/harness/scripts/install_tools.py"]:
         require(os.access(ROOT / relative, os.X_OK), f"Missing executable bit: {relative}")
     check_probe()
+    check_portable_paths()
     print(json.dumps({"result": "PASS", "name": NAME, "files_checked": len(files), "local_links": links,
-                      "fixture": "paths with spaces; staged/unstaged preservation; symlink; read-only rerun"}, indent=2))
+                      "fixture": "paths with spaces; staged/unstaged preservation; symlink; read-only rerun",
+                      "portable_paths": "shared client entries; no UI metadata; unrelated cwd; relocation (not client discovery)"}, indent=2))
 
 
 if __name__ == "__main__":
