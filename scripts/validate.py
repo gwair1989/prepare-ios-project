@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate this portable skill and exercise read-only discovery in a fixture."""
+"""Validate the skills of this package and exercise read-only discovery in a fixture."""
 import ast
 import hashlib
 import json
@@ -15,6 +15,9 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "prepare-ios-project"
+# Skills that live in a subfolder. Claude Code needs a link of its own for each; all share the package assets.
+NESTED = {"prepare-ios-tests": "skills/prepare-ios-tests"}
+SHARED_RUNNER = "assets/harness/scripts/agent.py"
 IGNORED = {".git", "__pycache__", ".agent-local", ".venv", ".pytest_cache"}
 
 
@@ -74,6 +77,28 @@ def check_probe():
         require(run(["git", "status", "--porcelain"], project) == status, "Probe changed Git status")
 
 
+def check_nested_entries(base, name):
+    """A nested skill is opened inside the package or through a link; its real path leads to the package root."""
+    for entry in (base / ".agents/skills" / NAME / NESTED[name], base / ".claude/skills" / name):
+        require((entry / "SKILL.md").is_file(), f"{entry.relative_to(base)} does not open the nested skill")
+        require((entry.resolve().parents[1] / SHARED_RUNNER).is_file(),
+                f"{entry.relative_to(base)} does not reach the shared runner from its real path")
+
+
+def check_metadata(folder, name):
+    skill = (folder / "SKILL.md").read_text()
+    frontmatter = re.match(r"\A---\n(.*?)\n---\n", skill, re.S)
+    require(frontmatter is not None, f"{name}: missing SKILL.md frontmatter")
+    # This package deliberately uses only plain scalar name/description fields.
+    fields = dict(line.split(": ", 1) for line in frontmatter[1].splitlines())
+    require(set(fields) == {"name", "description"}, f"{name}: unexpected frontmatter shape")
+    require(fields["name"] == name, f"{name}: skill name mismatch")
+    require(0 < len(fields["description"]) <= 1024, f"{name}: invalid description length")
+    ui = (folder / "agents/openai.yaml").read_text()
+    require(f"${name}" in ui, f"{name}: Codex prompt uses a different skill name")
+    return fields
+
+
 def check_portable_paths():
     """Exercise helpers via both client locations without launching either client."""
     with tempfile.TemporaryDirectory(prefix="ios-skill-hosts-") as temporary:
@@ -88,6 +113,9 @@ def check_portable_paths():
         (project / "README.md").write_text("Unrelated project working directory.\n")
         require((claude / "SKILL.md").read_bytes() == (package / "SKILL.md").read_bytes(),
                 "Client entries do not share one package")
+        for name, folder in NESTED.items():
+            (claude.parent / name).symlink_to(Path("../../.agents/skills") / NAME / folder)
+            check_nested_entries(base, name)
         # Codex UI metadata is not needed to use the workflow's helper paths.
         (package / "agents/openai.yaml").unlink()
         before = snapshot(project)
@@ -98,6 +126,8 @@ def check_portable_paths():
         base.rename(moved)
         linked = moved / ".claude/skills" / NAME
         require((linked / "SKILL.md").is_file(), "Relative client link broke after relocation")
+        for name in NESTED:
+            check_nested_entries(moved, name)
         project = moved / "Target App"
         result = json.loads(run([sys.executable, str(linked / "scripts/probe.py"), str(project)], project))
         require(result["root"] == str(project.resolve()), "Moved helper resolved wrong target")
@@ -105,17 +135,10 @@ def check_portable_paths():
 
 
 def main():
-    skill = (ROOT / "SKILL.md").read_text()
-    frontmatter = re.match(r"\A---\n(.*?)\n---\n", skill, re.S)
-    require(frontmatter is not None, "Missing SKILL.md frontmatter")
-    # This package deliberately uses only plain scalar name/description fields.
-    fields = dict(line.split(": ", 1) for line in frontmatter[1].splitlines())
-    require(set(fields) == {"name", "description"}, "Unexpected frontmatter shape")
-    require(fields["name"] == NAME, "Skill name mismatch")
-    require(0 < len(fields["description"]) <= 1024, "Invalid description length")
+    fields = check_metadata(ROOT, NAME)
     require("Codex" in fields["description"] and "Claude Code" in fields["description"], "Host description missing")
-    ui = (ROOT / "agents/openai.yaml").read_text()
-    require(f"${NAME}" in ui, "Codex prompt uses a different skill name")
+    for name, folder in NESTED.items():
+        check_metadata(ROOT / folder, name)
     files = [p for p in ROOT.rglob("*") if p.is_file() and not set(p.relative_to(ROOT).parts) & IGNORED]
     links = 0
     for path in files:
@@ -136,9 +159,11 @@ def main():
         require(os.access(ROOT / relative, os.X_OK), f"Missing executable bit: {relative}")
     check_probe()
     check_portable_paths()
-    print(json.dumps({"result": "PASS", "name": NAME, "files_checked": len(files), "local_links": links,
+    print(json.dumps({"result": "PASS", "name": NAME, "nested_skills": sorted(NESTED),
+                      "files_checked": len(files), "local_links": links,
                       "fixture": "paths with spaces; staged/unstaged preservation; symlink; read-only rerun",
-                      "portable_paths": "shared client entries; no UI metadata; unrelated cwd; relocation (not client discovery)"}, indent=2))
+                      "portable_paths": "shared client entries; nested skill links reach the shared runner; "
+                                        "no UI metadata; unrelated cwd; relocation (not client discovery)"}, indent=2))
 
 
 if __name__ == "__main__":

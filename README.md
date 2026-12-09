@@ -14,7 +14,9 @@ It discovers the project and installed tools, preserves your folders and archite
 - Separate build artifacts and owned simulators, with a machine lock for participating heavy jobs.
 - Honest verification evidence, including failures, skipped checks and remaining questions.
 
-The skill adapts to your repository; it does not impose TCA, OpenSpec or a particular CI provider. MCP servers and plugins are optional capabilities. The included probe and runner use Python's standard library.
+The package has a second skill, [`prepare-ios-tests`](skills/prepare-ios-tests/SKILL.md). It installs one fixed test regime in a prepared project: check levels from seconds to the full gate, time budgets that fail a run, and rules on what a test may be. Use it when checks take longer than development, or before the first feature. In a project that already has tests it reports the ones that break the rules and changes none of them.
+
+`prepare-ios-project` adapts to your repository; it does not impose TCA, OpenSpec or a particular CI provider. MCP servers and plugins are optional capabilities. The included probe and runner use Python's standard library.
 
 ## Install
 
@@ -27,7 +29,9 @@ Codex: $prepare-ios-project Prepare this project for agent work and SDD.
 Claude Code: /prepare-ios-project Prepare this project for agent work and SDD.
 ```
 
-Both use the same SKILL.md and supporting files. Codex UI metadata is optional; installed MCP servers are optional. The skill uses available host tools and CLI fallbacks.
+For the test regime invoke `$prepare-ios-tests` or `/prepare-ios-tests`; Claude Code needs one extra link for it, shown in the host guide.
+
+Both clients use the same SKILL.md and supporting files. Codex UI metadata is optional; installed MCP servers are optional. The skill uses available host tools and CLI fallbacks.
 
 ## Workflow
 
@@ -65,7 +69,7 @@ python3 scripts/validate.py
 python3 -m unittest discover -s assets/harness/scripts/tests -v
 ```
 
-The first command checks portable package metadata, local references, example JSON, read-only discovery and shared-client path fixtures (including relocation and operation without Codex UI metadata). The second exercises the bundled runner's locking, cleanup and failure behavior. Neither command builds an iOS app or proves an agent can complete a full preparation task.
+The first command checks portable package metadata, local references, example JSON, read-only discovery and shared-client path fixtures (including relocation and operation without Codex UI metadata). The second exercises the bundled runner: locking, cleanup, failure behavior, check levels, time budgets and refusals. Neither command builds an iOS app or proves an agent can complete a full preparation task.
 
 For updates, inspect `git status` and preserve any local customizations, then use `git pull --ff-only` in the installation. A shared Claude Code link sees the same update.
 

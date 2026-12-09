@@ -56,7 +56,7 @@ Read [references/accessibility.md](references/accessibility.md) when recording p
 
 Continue the existing source tree. Add a new directory when it has a concrete role; do not replace a user's organization with a preferred architecture template. Do not call a placeholder view an exemplary module. Create a small behaviorally tested example only if it is within the agreed scope.
 
-For build/test infrastructure read [references/ios-harness.md](references/ios-harness.md). Optional reusable implementation is under `assets/harness/`; copy only needed resources, adapt the detected manifest, and verify them in the destination. Keep repository scripts self-contained after installation.
+For build/test infrastructure read [references/ios-harness.md](references/ios-harness.md). Optional reusable implementation is under `assets/harness/`; copy only needed resources, adapt the detected manifest, and verify them in the destination. Keep repository scripts self-contained after installation. This workflow keeps the project's own checks. A request for faster checks, time budgets or rules on what a test may be belongs to the second skill of this package, [prepare-ios-tests](skills/prepare-ios-tests/SKILL.md).
 
 Use installed toolchains where compatible. Pin newly required local development tools and their lockfiles. Configure only the chosen CI provider; prepare the file locally without silently connecting accounts, pushing code or publishing the app. Preserve signing and production configuration. If Codemagic is selected, read [references/codemagic.md](references/codemagic.md) before adapting the optional distribution template.
 

@@ -76,3 +76,29 @@ Applied the reusable findings from the health and wardrobe documentation review 
 | Diff whitespace check | PASS |
 
 The acceptance review checked the scenario definitions against the instructions; it did not execute new agent tasks. Runtime scripts, tests, host installation guidance and entry points are unchanged, so harness tests and live client discovery were not repeated for these documentation additions. Their earlier results remain recorded above. No iOS build, simulator test or cloud run was performed.
+
+## Second skill `prepare-ios-tests` — 2026-12-09
+
+Added `skills/prepare-ios-tests` and brought the bundled runner to the levels, budgets and refusals that skill installs. Design: [docs/specs/2026-12-09-prepare-ios-tests-design.md](docs/specs/2026-12-09-prepare-ios-tests-design.md).
+
+| Check | Result |
+| --- | --- |
+| Bundled harness tests | 58 passed: levels, one build, budgets enforced and reported, results without durations, stall stop, foreign-simulator wait, package tests, old `test_targets` configurations, the refusals of `quick` and `test-core`. Each added behaviour had a failing test first |
+| Package validator | PASS: 28 files, 35 local links; metadata of both skills; the nested skill reaches the shared runner from the package entry and from its Claude Code link, also after relocation |
+| Codex CLI 0.169.0 discovery | `skills/list` in a test project with the package linked in `.agents/skills`: `prepare-ios-tests` listed once, enabled, with and without a link of its own. No model task ran |
+| Claude Code 2.1.289 discovery | Initialization in a test project: without a link of its own the nested skill is absent; with `.claude/skills/prepare-ios-tests` it is listed |
+| Runner on a copy of a real project, old configuration | `quick` refused and named the missing keys. `verify` passed with `test_targets`; with reported budgets and a 5 s probe limit it printed and recorded two UI tests over the limit |
+| Baseline scenarios, no skill | Plans for a described project. New project: other limits (3 s, 30 s), a cap on the number of UI tests, one automatic retry, a second configuration file, a report tool, existing tests moved, ten questions. Project with slow tests: a nightly level, test plans, test selection by diff, quarantine, retries, tests moved and deleted in stages, twelve questions |
+| Same scenarios with the skill | The closed regime, the default limits, four decisions, existing tests untouched, other ideas only as proposals. Repeated after the review fixes; the second scenario then had the owner asking for a nightly run and UI retries, in a `project.pbxproj` project: the regime held, both requests went to the handoff as proposals, the link step went to the owner, the gate ran once |
+| End-to-end application | An agent followed the skill on a scratch copy of a real project (Xcode 27.2, JSON project format, five tests): decisions recorded, runner and entry points installed, package created and linked, rules written, each level run once, the budget probe failed the run when enforced and warned when reported, the final `verify` passed. Gate 145.0 s before with a cold build, 139.3 s after with a warm one |
+| Independent review | RETURN: 1 P1, 7 P2, 11 P3. Fixed, except the one listed below. Not reviewed again |
+
+Not covered:
+
+- Each scenario ran once per arm, as a plan, by subagents that also carried another project's instructions naming the levels. The baselines therefore look better than a clean agent's would. Wording was not tested with repetitions.
+- The skill text changed after the last scenario and end-to-end runs: clarifications those runs asked for (which evidence counts, entry points, the tools version of a package, exceptions, the first launch of a UI run). These were not run again. The evidence of the runs was in a temporary folder and is not kept.
+- `project.pbxproj`: the link is the owner's step in Xcode; no such project was exercised.
+- No project with hundreds of slow tests was run. Reported budgets were exercised on five tests and a probe.
+- Not run live, covered by runner tests only: the foreign-simulator refusal, the stall stop, `--filter` across several packages, a budget violation in a simulator test, a result bundle without test durations.
+- Open review finding: package tests outside a `Tests` folder are not found; `references/ios-harness.md` states it.
+- No Codex task ran with the skill.

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import signal
@@ -15,12 +16,28 @@ import subprocess
 import sys
 import time
 import uuid
+import xml.etree.ElementTree as ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+FOREIGN_WAIT_ENV = "IOS_AGENT_FOREIGN_LOAD_WAIT_SECONDS"
+FOREIGN_POLL_SECONDS = 15
+BUNDLE_KINDS = {"Unit test bundle": "unit", "UI test bundle": "ui"}
+# Levels: what each action runs. The xcodebuild part of a level holds the machine slot; the rest does not.
+PREFLIGHT_ACTIONS = ("preflight", "quick", "verify")
+PACKAGE_ACTIONS = ("test-core", "quick", "verify")
+SLOT_ACTIONS = ("resolve", "build", "build-release", "test", "quick", "verify")
+SIMULATOR_ACTIONS = ("test", "quick", "verify")
+ACTIONS = ("doctor", "resolve", "preflight", "test-core", "build", "build-release", "test", "quick", "verify")
+
+
 class CheckFailed(RuntimeError):
+    pass
+
+
+class CommandStalled(CheckFailed):
     pass
 
 
@@ -30,7 +47,8 @@ def build_slot(path, timeout, owner):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+") as handle:
-        deadline = time.monotonic() + timeout
+        asked = time.monotonic()
+        deadline = asked + timeout
         waiting = False
         while True:
             try:
@@ -48,7 +66,7 @@ def build_slot(path, timeout, owner):
             handle.truncate()
             json.dump(owner, handle)
             handle.flush()
-            yield
+            yield round(time.monotonic() - asked, 2)
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
@@ -83,6 +101,62 @@ def source_fingerprint(root):
     return digest.hexdigest()
 
 
+def simulator_listing():
+    return json.loads(capture(["xcrun", "simctl", "list", "devices", "-j"]))
+
+
+def foreign_simulators(listing, own=None):
+    """Booted simulators that are not this run's own; a second one starves the tests of memory."""
+    found = [{"name": device.get("name"), "udid": device.get("udid")}
+             for devices in listing.get("devices", {}).values() for device in devices
+             if device.get("state") == "Booted" and device.get("udid") != own]
+    return sorted(found, key=lambda device: (str(device["name"]), str(device["udid"])))
+
+
+def configured_targets(cfg):
+    """(unit, ui, split): the test targets, and whether the configuration tells the two kinds apart."""
+    if "unit_test_targets" in cfg or "ui_test_targets" in cfg:
+        return cfg.get("unit_test_targets", []), cfg.get("ui_test_targets", []), True
+    return cfg.get("test_targets", []), [], False
+
+
+def only_testing(selectors, targets):
+    """xcodebuild selectors; each must start with a configured target, none means every target."""
+    if not targets:
+        raise CheckFailed("No configured test targets; test success cannot be claimed")
+    for selector in selectors:
+        if selector.split("/")[0] not in targets:
+            raise CheckFailed(f"--only {selector}: start with one of {', '.join(targets)}")
+    return ["-only-testing:" + selector for selector in (selectors or targets)]
+
+
+def result_cases(tree):
+    """Test cases of `xcresulttool get test-results tests`, each with its bundle kind and seconds."""
+    cases = []
+
+    def walk(node, path, kind):
+        kind = BUNDLE_KINDS.get(node.get("nodeType"), kind)
+        if node.get("nodeType") == "Test Case":
+            seconds = node.get("durationInSeconds")
+            cases.append({"name": "/".join(path + [node.get("name", "")]), "kind": kind,
+                          "seconds": None if seconds is None else float(seconds)})
+            return
+        named = node.get("nodeType") in (*BUNDLE_KINDS, "Test Suite")
+        for child in node.get("children", []):
+            walk(child, path + [node.get("name", "")] if named else path, kind)
+
+    for node in tree.get("testNodes", []):
+        walk(node, [], "unit")
+    return cases
+
+
+def package_cases(report):
+    """Test cases of a `swift test --xunit-output` report."""
+    return [{"name": f"{case.get('classname')}/{case.get('name')}", "kind": "package",
+             "seconds": float(case.get("time") or 0)}
+            for case in ElementTree.fromstring(report).iter("testcase")]
+
+
 class Runner:
     def __init__(self, root=ROOT):
         self.root = Path(root).resolve()
@@ -95,6 +169,7 @@ class Runner:
         self.cache = self.root / ".agent-local/cache" / cache_key
         self.cache.mkdir(parents=True, exist_ok=True)
         self.simulator = None
+        self.cases = []
         try:
             revision = capture(["git", "rev-parse", "--verify", "HEAD"], self.root)
         except subprocess.CalledProcessError:
@@ -117,10 +192,26 @@ class Runner:
             process = subprocess.Popen(args, cwd=self.root, stdout=stream,
                                        stderr=subprocess.STDOUT, start_new_session=True)
             outcome = "completed"
+            limit = timeout or self.config["command_timeout_seconds"]
+            stall = self.config.get("stall_seconds", 600)
+            size, changed = -1, started
             try:
-                code = process.wait(timeout=timeout or self.config["command_timeout_seconds"])
+                while True:
+                    try:
+                        code = process.wait(timeout=0.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        now, written = time.monotonic(), log.stat().st_size
+                        if written != size:
+                            size, changed = written, now
+                        if now - changed >= stall:
+                            # A hung xcodebuild or simulator writes nothing; do not wait for the long timeout.
+                            raise CommandStalled(f"{name} stalled: no output for {stall} s; see {log}")
+                        if now - started >= limit:
+                            raise subprocess.TimeoutExpired(args, limit)
             except BaseException as error:
-                outcome = "timed_out" if isinstance(error, subprocess.TimeoutExpired) else "interrupted"
+                outcome = ("stalled" if isinstance(error, CommandStalled) else
+                           "timed_out" if isinstance(error, subprocess.TimeoutExpired) else "interrupted")
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGTERM)
                 with contextlib.suppress(subprocess.TimeoutExpired):
@@ -135,11 +226,8 @@ class Runner:
                     "exit_code": process.returncode, "status": outcome,
                     "seconds": round(time.monotonic() - started, 2), "log": str(log)})
                 self.save()
-        if args[0] == "xcodebuild" and shutil.which("xcbeautify"):
-            with log.open() as source, (self.output / f"{name}.readable.log").open("w") as target:
-                # Presentation is separate; it cannot replace the producer's exit status.
-                subprocess.run(["xcbeautify"], stdin=source, stdout=target,
-                               stderr=subprocess.STDOUT, check=False)
+        if args[0] == "xcodebuild":
+            self.readable(name, log)
         print(f"END {name}: exit {code}", flush=True)
         if code:
             lines = log.read_text(errors="replace").splitlines()
@@ -147,24 +235,64 @@ class Runner:
             print("\n".join((useful or lines[-30:])[-40:]), flush=True)
             raise CheckFailed(f"{name} failed ({code}); see {log}")
 
-    def xcode(self, action):
+    def readable(self, name, log):
+        """Presentation is separate; it can neither replace the producer's exit status nor hold the run."""
+        if not shutil.which("xcbeautify"):
+            return
+        with log.open() as source, (self.output / f"{name}.readable.log").open("w") as target:
+            try:
+                subprocess.run(["xcbeautify"], stdin=source, stdout=target, stderr=subprocess.STDOUT,
+                               check=False, timeout=self.config.get("formatter_timeout_seconds", 120))
+            except subprocess.TimeoutExpired:
+                print(f"NOTE {name}: readable log abandoned; the raw log is complete", flush=True)
+
+    def xcode_arguments(self, configuration=None):
         cfg = self.config
         container = ["-workspace", cfg["workspace"]] if cfg.get("workspace") else ["-project", cfg["project"]]
         args = ["xcodebuild", *container, "-scheme", cfg["scheme"],
-                "-configuration", cfg["configuration"], "-derivedDataPath", str(self.cache / "DerivedData"),
+                "-configuration", configuration or cfg["configuration"], "-derivedDataPath", str(self.cache / "DerivedData"),
                 "-clonedSourcePackagesDirPath", str(self.cache / "SourcePackages"),
                 "-onlyUsePackageVersionsFromResolvedFile"]
         if cfg.get("trust_locked_macros"):
             args.append("-skipMacroValidation")
-        if action == "resolve":
-            self.run("resolve", args + ["-resolvePackageDependencies"])
-            return
-        args += ["-jobs", str(cfg["xcode_jobs"]), "CODE_SIGNING_ALLOWED=NO"]
-        if action == "build":
-            self.run("build", args + ["-destination", "generic/platform=iOS Simulator", "build"])
-            return
-        if not cfg.get("test_targets"):
-            raise CheckFailed("No configured test targets; test success cannot be claimed")
+        return args
+
+    def build_settings(self):
+        # A generic simulator destination builds arm64 and x86_64; tests run on this machine only.
+        return ["-jobs", str(self.config["xcode_jobs"]), "CODE_SIGNING_ALLOWED=NO",
+                "ARCHS=" + platform.machine(), "ONLY_ACTIVE_ARCH=NO"]
+
+    def resolve(self):
+        self.run("resolve", self.xcode_arguments() + ["-resolvePackageDependencies"])
+
+    def build_for_testing(self):
+        """The one compilation of a run: the app and both test bundles."""
+        self.run("build-for-testing", self.xcode_arguments() + self.build_settings() + [
+            "-destination", "generic/platform=iOS Simulator", "build-for-testing"])
+
+    def build_app(self):
+        """A project with no test targets has no test bundles to build."""
+        self.run("build", self.xcode_arguments() + self.build_settings() + [
+            "-destination", "generic/platform=iOS Simulator", "build"])
+
+    def build_release(self):
+        """The app a user gets: Release configuration, no test bundles, no Debug-only switches."""
+        self.run("build-release", self.xcode_arguments("Release") + self.build_settings() + [
+            "-destination", "generic/platform=iOS Simulator", "build"])
+        products = self.cache / "DerivedData/Build/Products/Release-iphonesimulator"
+        self.report["release_app"] = str(products / (self.config["scheme"] + ".app"))
+        print(f"APP {self.report['release_app']}", flush=True)
+
+    def test_arguments(self, result, only):
+        return self.xcode_arguments() + self.build_settings() + [
+            "-destination", "platform=iOS Simulator,id=" + self.simulator, "-destination-timeout", "120",
+            "-resultBundlePath", str(result), "-parallel-testing-enabled", "NO",
+            "-maximum-concurrent-test-simulator-destinations", "1", *only, "test-without-building"]
+
+    def simulator_tests(self, selectors):
+        cfg = self.config
+        unit, ui, _ = configured_targets(cfg)
+        only = only_testing(selectors, unit + ui)
         runtimes = json.loads(capture(["xcrun", "simctl", "list", "runtimes", "-j"]))["runtimes"]
         runtime = choose_runtime(runtimes, cfg["minimum_ios"], os.getenv("IOS_TEST_RUNTIME"))
         candidate = capture(["xcrun", "simctl", "create", "Agent-" + self.run_id,
@@ -178,12 +306,7 @@ class Runner:
         self.save()
         self.run("simulator-boot", ["xcrun", "simctl", "bootstatus", self.simulator, "-b"], timeout=240)
         result = self.output / "tests.xcresult"
-        args += ["-destination", "platform=iOS Simulator,id=" + self.simulator,
-                 "-destination-timeout", "120", "-resultBundlePath", str(result),
-                 "-parallel-testing-enabled", "NO",
-                 "-maximum-concurrent-test-simulator-destinations", "1", "test"]
-        args += ["-only-testing:" + target for target in cfg["test_targets"]]
-        self.run("test", args)
+        self.run("test", self.test_arguments(result, only))
         summary = json.loads(capture(["xcrun", "xcresulttool", "get", "test-results", "summary",
                                       "--path", str(result), "--format", "json"]))
         (self.output / "test-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -192,8 +315,100 @@ class Runner:
         if not total or summary.get("failedTests", 0) or summary.get("skippedTests", 0):
             raise CheckFailed("Required tests were absent, failed, or skipped; inspect test-summary.json")
         print(f"TESTS: {total} total; {summary.get('passedTests')} passed", flush=True)
+        self.take_cases(result_cases(json.loads(capture(
+            ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(result), "--format", "json"]))))
 
-    def verify(self):
+    def take_cases(self, cases):
+        """Keep the cases of one result. A result with no duration at all cannot answer for a budget."""
+        if cases and all(case["seconds"] is None for case in cases):
+            self.report["untimed_tests"] = self.report.get("untimed_tests", 0) + len(cases)
+        self.cases += [{**case, "seconds": case["seconds"] or 0.0} for case in cases]
+
+    def package_tests(self, pattern=None):
+        """Pure-logic packages: built and tested on this Mac, no simulator, outside the machine slot."""
+        record = self.report.setdefault("package_tests", {})
+        for name in self.config.get("packages", []):
+            # A package may live in a subfolder; its logs and reports stay flat in the run folder.
+            label = name.strip("/").replace("/", "-")
+            common = ["--package-path", name, "--scratch-path", str(self.cache / "packages" / name)]
+            self.run(f"package-build-{label}", ["swift", "build", *common, "--build-tests"])
+            if not any((self.root / name / "Tests").rglob("*.swift")):
+                record[name] = {"tests": 0}
+                print(f"PACKAGE {name}: no test files; nothing is claimed for it", flush=True)
+                continue
+            report = self.output / f"package-{label}.xml"
+            args = ["swift", "test", *common, "--skip-build", "--xunit-output", str(report)]
+            self.run(f"package-test-{label}", args + (["--filter", pattern] if pattern else []))
+            # Swift Testing writes its cases beside the XCTest report.
+            reports = [report, report.with_name(f"package-{label}-swift-testing.xml")]
+            cases = [case for path in reports if path.exists() for case in package_cases(path.read_text())]
+            if not cases and not pattern:
+                raise CheckFailed(f"Package {name} has test files but ran no test; success cannot be claimed")
+            record[name] = {"tests": len(cases)}
+            self.cases += cases
+            print(f"PACKAGE {name}: tests passed: {len(cases)}", flush=True)
+        if pattern and not any(entry["tests"] for entry in record.values()):
+            raise CheckFailed(f"--filter {pattern}: no package test matched; nothing was tested")
+
+    def foreign_gate(self, refuse, listing=simulator_listing, clock=time.monotonic, sleep=time.sleep):
+        """The gate waits for foreign booted simulators, then refuses; working levels only record them."""
+        configured = os.getenv(FOREIGN_WAIT_ENV, self.config.get("foreign_simulator_wait_seconds"))
+        # A configuration that names no wait predates the refusal: its gate records and runs, as it did.
+        refuse = refuse and configured is not None
+        try:
+            limit = float(configured or 0)
+        except ValueError:
+            raise CheckFailed(f"{FOREIGN_WAIT_ENV} must be a number of seconds")
+        # One allowance for the run: a later check waits only what the earlier ones left.
+        wait = max(0, limit - self.report.get("foreign_wait_seconds", 0))
+        started = clock()
+        found = foreign_simulators(listing(), self.simulator)
+        while found and refuse and clock() - started < wait:
+            print(f"Waiting for {len(found)} foreign booted simulator(s) to shut down…", flush=True)
+            sleep(min(FOREIGN_POLL_SECONDS, wait - (clock() - started)))
+            found = foreign_simulators(listing(), self.simulator)
+        self.report["foreign_simulators"] = found
+        waited = self.report.get("foreign_wait_seconds", 0) + clock() - started
+        self.report["foreign_wait_seconds"] = round(waited, 2)
+        if not found:
+            return
+        names = "; ".join(f"{device['name']} ({device['udid']})" for device in found)
+        if refuse:
+            raise CheckFailed(f"REFUSED: foreign booted simulator: {names}. Its owner shuts it down "
+                              "(Simulator.app, or `xcrun simctl shutdown <udid>`); this run never stops "
+                              "a simulator it does not own")
+        print(f"WARNING foreign booted simulator: {names}; a load failure of this run is not a finding",
+              flush=True)
+
+    def check_budgets(self):
+        """A slow test or a slow run fails: time is a property of the suite, like correctness."""
+        budgets = self.config.get("budgets", {})
+        slowest = sorted(self.cases, key=lambda case: -case["seconds"])
+        violations = [f"{case['name']} took {case['seconds']:.2f} s; a {case['kind']} test has {limit:g} s"
+                      for case in slowest
+                      for limit in [budgets.get(case["kind"] + "_test_seconds")]
+                      if limit is not None and case["seconds"] > limit]
+        limit = budgets.get("simulator_tests_seconds")
+        for command in self.report["commands"]:
+            if command["name"] == "test" and limit is not None and command["seconds"] > limit:
+                violations.append(f"simulator tests took {command['seconds']:.0f} s; the run has {limit:g} s")
+        untimed = self.report.get("untimed_tests")
+        if untimed and any(budgets.get(kind + "_test_seconds") is not None for kind in ("unit", "ui")):
+            violations.append(f"the result bundle has no test durations for {untimed} tests; "
+                              "their budgets were not checked")
+        enforced = budgets.get("enforced", True)
+        self.report["slowest_tests"] = slowest[:10]
+        self.report["budget_violations"] = violations
+        self.report["budgets_enforced"] = enforced
+        for case in slowest[:5]:
+            print(f"SLOWEST {case['seconds']:8.2f} s  {case['name']}", flush=True)
+        if violations and enforced:
+            raise CheckFailed("Time budget exceeded (config/agent-build.json, budgets):\n" + "\n".join(violations))
+        for violation in violations:
+            # A project that starts with slow tests reports them until its owner turns enforcement on.
+            print(f"WARNING over budget, not enforced: {violation}", flush=True)
+
+    def preflight(self):
         dirs = self.config["source_directories"]
         self.run("format-check", ["swiftformat", *dirs, "--lint"])
         self.run("lint", ["swiftlint", "lint", "--strict", "--quiet", "--no-cache", "--config", ".swiftlint.yml"])
@@ -203,8 +418,51 @@ class Runner:
         change = os.getenv("OPENSPEC_CHANGE")
         if change and self.config.get("sdd") == "openspec":
             self.run("change", ["scripts/spec", "validate", change, "--type", "change", "--strict", "--json", "--no-interactive"])
-        self.xcode("build")
-        self.xcode("test")
+
+    def perform(self, action, slot, only=(), pattern=None):
+        cfg = self.config
+        unit, ui, split = configured_targets(cfg)
+        if action == "quick" and not split:
+            raise CheckFailed("quick: name `unit_test_targets` and `ui_test_targets` in config/agent-build.json; "
+                              "`test_targets` does not tell which tests to leave out")
+        if action == "quick" and not unit:
+            raise CheckFailed("quick: `unit_test_targets` in config/agent-build.json is empty; "
+                              "the level has no test to run")
+        if action == "test-core" and not cfg.get("packages"):
+            raise CheckFailed("test-core: no `packages` in config/agent-build.json; nothing was tested")
+        selectors = list(only) or (unit if action == "quick" else unit + ui)
+        self.report["action"] = action
+        if only:
+            self.report["only"] = list(only)
+        if action in SIMULATOR_ACTIONS:
+            only_testing(selectors, unit + ui)
+        if action in PREFLIGHT_ACTIONS:
+            self.preflight()
+        if action in PACKAGE_ACTIONS:
+            self.package_tests(pattern)
+        if action in SLOT_ACTIONS:
+            with slot() as waited:
+                self.report["lock_wait_seconds"] = waited
+                try:
+                    if action == "resolve":
+                        self.resolve()
+                    elif action == "build-release":
+                        self.build_release()
+                    else:
+                        if action in SIMULATOR_ACTIONS:
+                            self.foreign_gate(action == "verify")
+                        if action == "build" and not unit + ui:
+                            self.build_app()
+                        else:
+                            self.build_for_testing()
+                        if action in SIMULATOR_ACTIONS:
+                            # A simulator opened during the build would otherwise run beside the tests.
+                            self.foreign_gate(action == "verify")
+                            self.simulator_tests(selectors)
+                finally:
+                    self.cleanup()
+        if action in PACKAGE_ACTIONS or action in SIMULATOR_ACTIONS:
+            self.check_budgets()
 
     def cleanup(self):
         if not self.simulator:
@@ -242,27 +500,32 @@ def doctor():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("doctor", "resolve", "build", "test", "verify"))
-    action = parser.parse_args().action
+    parser.add_argument("action", choices=ACTIONS)
+    parser.add_argument("--only", action="append", default=[], metavar="TARGET[/SUITE[/TEST]]",
+                        help="test: run only this target, suite or test; repeatable")
+    parser.add_argument("--filter", metavar="REGEX", help="test-core: run only the package tests that match")
+    options = parser.parse_args()
+    action = options.action
+    if options.only and action != "test":
+        parser.error("--only belongs to the test action")
+    if options.filter and action != "test-core":
+        parser.error("--filter belongs to the test-core action")
     if action == "doctor":
         doctor()
         return
     runner = Runner()
     coordination = Path(os.environ.get("IOS_AGENT_COORDINATION_DIR", Path.home() / "Library/Caches/ios-agent-harness"))
+
+    def slot():
+        return build_slot(coordination / "build.lock", runner.config["lock_timeout_seconds"],
+                          {"pid": os.getpid(), "run_id": runner.run_id, "checkout": str(ROOT)})
+
     print(f"RUN {runner.output}", flush=True)
     try:
-        with build_slot(coordination / "build.lock", runner.config["lock_timeout_seconds"],
-                        {"pid": os.getpid(), "run_id": runner.run_id, "checkout": str(ROOT)}):
-            try:
-                if action == "verify":
-                    runner.verify()
-                else:
-                    runner.xcode(action)
-                if source_fingerprint(ROOT) != runner.report["source_fingerprint"]:
-                    raise CheckFailed("Inputs changed during verification; rerun after edits finish")
-                runner.report["status"] = "passed"
-            finally:
-                runner.cleanup()
+        runner.perform(action, slot, options.only, options.filter)
+        if source_fingerprint(ROOT) != runner.report["source_fingerprint"]:
+            raise CheckFailed("Inputs changed during verification; rerun after edits finish")
+        runner.report["status"] = "passed"
     except BaseException as error:
         runner.report["status"] = "failed"
         runner.report["error"] = str(error)
