@@ -71,8 +71,8 @@ def build_slot(path, timeout, owner):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def capture(args, cwd=ROOT):
-    return subprocess.check_output(args, cwd=cwd, text=True, stderr=subprocess.PIPE).strip()
+def capture(args, cwd=ROOT, timeout=None):
+    return subprocess.check_output(args, cwd=cwd, text=True, stderr=subprocess.PIPE, timeout=timeout).strip()
 
 
 def version_tuple(value):
@@ -153,7 +153,7 @@ def result_cases(tree):
 def package_cases(report):
     """Test cases of a `swift test --xunit-output` report."""
     return [{"name": f"{case.get('classname')}/{case.get('name')}", "kind": "package",
-             "seconds": float(case.get("time") or 0)}
+             "seconds": float(case.get("time")) if case.get("time") else None}
             for case in ElementTree.fromstring(report).iter("testcase")]
 
 
@@ -193,7 +193,7 @@ class Runner:
                                        stderr=subprocess.STDOUT, start_new_session=True)
             outcome = "completed"
             limit = timeout or self.config["command_timeout_seconds"]
-            stall = self.config.get("stall_seconds", 600)
+            stall = self.config.get("stall_seconds")
             size, changed = -1, started
             try:
                 while True:
@@ -204,7 +204,7 @@ class Runner:
                         now, written = time.monotonic(), log.stat().st_size
                         if written != size:
                             size, changed = written, now
-                        if now - changed >= stall:
+                        if stall is not None and now - changed >= stall:
                             # A hung xcodebuild or simulator writes nothing; do not wait for the long timeout.
                             raise CommandStalled(f"{name} stalled: no output for {stall} s; see {log}")
                         if now - started >= limit:
@@ -267,7 +267,7 @@ class Runner:
 
     def build_for_testing(self):
         """The one compilation of a run: the app and both test bundles."""
-        self.run("build-for-testing", self.xcode_arguments() + self.build_settings() + [
+        self.run("build-for-testing", self.test_plan_arguments() + self.build_settings() + [
             "-destination", "generic/platform=iOS Simulator", "build-for-testing"])
 
     def build_app(self):
@@ -283,8 +283,15 @@ class Runner:
         self.report["release_app"] = str(products / (self.config["scheme"] + ".app"))
         print(f"APP {self.report['release_app']}", flush=True)
 
+    def test_plan_arguments(self):
+        args = self.xcode_arguments()
+        if self.config.get("test_plan"):
+            self.report["test_plan"] = self.config["test_plan"]
+            args.extend(["-testPlan", self.config["test_plan"]])
+        return args
+
     def test_arguments(self, result, only):
-        return self.xcode_arguments() + self.build_settings() + [
+        return self.test_plan_arguments() + self.build_settings() + [
             "-destination", "platform=iOS Simulator,id=" + self.simulator, "-destination-timeout", "120",
             "-resultBundlePath", str(result), "-parallel-testing-enabled", "NO",
             "-maximum-concurrent-test-simulator-destinations", "1", *only, "test-without-building"]
@@ -315,14 +322,11 @@ class Runner:
         if not total or summary.get("failedTests", 0) or summary.get("skippedTests", 0):
             raise CheckFailed("Required tests were absent, failed, or skipped; inspect test-summary.json")
         print(f"TESTS: {total} total; {summary.get('passedTests')} passed", flush=True)
-        self.take_cases(result_cases(json.loads(capture(
-            ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(result), "--format", "json"]))))
-
-    def take_cases(self, cases):
-        """Keep the cases of one result. A result with no duration at all cannot answer for a budget."""
-        if cases and all(case["seconds"] is None for case in cases):
-            self.report["untimed_tests"] = self.report.get("untimed_tests", 0) + len(cases)
-        self.cases += [{**case, "seconds": case["seconds"] or 0.0} for case in cases]
+        cases = result_cases(json.loads(capture(
+            ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(result), "--format", "json"])))
+        if not cases:
+            self.report["unlisted_simulator_tests"] = total
+        self.cases.extend(cases)
 
     def package_tests(self, pattern=None):
         """Pure-logic packages: built and tested on this Mac, no simulator, outside the machine slot."""
@@ -332,12 +336,20 @@ class Runner:
             label = name.strip("/").replace("/", "-")
             common = ["--package-path", name, "--scratch-path", str(self.cache / "packages" / name)]
             self.run(f"package-build-{label}", ["swift", "build", *common, "--build-tests"])
-            if not any((self.root / name / "Tests").rglob("*.swift")):
+            try:
+                description = capture(["swift", "package", *common, "describe", "--type", "json"],
+                                      self.root, timeout=self.config["command_timeout_seconds"])
+            except subprocess.CalledProcessError as error:
+                raise CheckFailed(f"Could not describe package {name}: {error.stderr.strip()}") from error
+            targets = json.loads(description)["targets"]
+            if not any(t["type"] == "test" and t["sources"] for t in targets):
                 record[name] = {"tests": 0}
                 print(f"PACKAGE {name}: no test files; nothing is claimed for it", flush=True)
                 continue
             report = self.output / f"package-{label}.xml"
-            args = ["swift", "test", *common, "--skip-build", "--xunit-output", str(report)]
+            # SwiftPM's XCTest runner emits xUnit in parallel mode. Use one worker for serial execution.
+            args = ["swift", "test", *common, "--skip-build", "--parallel", "--num-workers", "1",
+                    "--xunit-output", str(report)]
             self.run(f"package-test-{label}", args + (["--filter", pattern] if pattern else []))
             # Swift Testing writes its cases beside the XCTest report.
             reports = [report, report.with_name(f"package-{label}-swift-testing.xml")]
@@ -383,7 +395,9 @@ class Runner:
     def check_budgets(self):
         """A slow test or a slow run fails: time is a property of the suite, like correctness."""
         budgets = self.config.get("budgets", {})
-        slowest = sorted(self.cases, key=lambda case: -case["seconds"])
+        timed = [case for case in self.cases if case["seconds"] is not None]
+        untimed = [case for case in self.cases if case["seconds"] is None]
+        slowest = sorted(timed, key=lambda case: -case["seconds"])
         violations = [f"{case['name']} took {case['seconds']:.2f} s; a {case['kind']} test has {limit:g} s"
                       for case in slowest
                       for limit in [budgets.get(case["kind"] + "_test_seconds")]
@@ -392,11 +406,17 @@ class Runner:
         for command in self.report["commands"]:
             if command["name"] == "test" and limit is not None and command["seconds"] > limit:
                 violations.append(f"simulator tests took {command['seconds']:.0f} s; the run has {limit:g} s")
-        untimed = self.report.get("untimed_tests")
-        if untimed and any(budgets.get(kind + "_test_seconds") is not None for kind in ("unit", "ui")):
-            violations.append(f"the result bundle has no test durations for {untimed} tests; "
-                              "their budgets were not checked")
-        enforced = budgets.get("enforced", True)
+        if self.report.get("unlisted_simulator_tests") and any(
+            budgets.get(key) is not None for key in ("unit_test_seconds", "ui_test_seconds")
+        ):
+            violations.append("xcresult lists no test cases to check against the simulator per-test budgets")
+        if untimed:
+            self.report["untimed_tests"] = len(untimed)
+            self.report["untimed_test_names"] = [case["name"] for case in untimed]
+            for case in untimed:
+                if budgets.get(case["kind"] + "_test_seconds") is not None:
+                    violations.append(f"{case['name']} has no recorded duration for its {case['kind']} budget")
+        enforced = bool(budgets) and budgets.get("enforced", True)
         self.report["slowest_tests"] = slowest[:10]
         self.report["budget_violations"] = violations
         self.report["budgets_enforced"] = enforced

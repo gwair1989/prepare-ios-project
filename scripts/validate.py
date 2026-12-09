@@ -52,16 +52,31 @@ def check_probe():
         (project / "CLAUDE.md").symlink_to("AGENTS.md")
         (project / "README.md").write_text("Manual project documentation.\n")
         (project / "Sources").mkdir()
+        (project / "Sources/CLAUDE.md").symlink_to("../AGENTS.md")
+        internal = project / "Example.xcodeproj/project.xcworkspace"
+        internal.mkdir()
+        for relative in (".github/workflows/ci.yml", "scripts/verify", "Config/App.xcconfig"):
+            path = project / relative
+            path.parent.mkdir(parents=True)
+            path.touch()
+        docs = project / "Docs"
+        docs.mkdir()
+        for number in range(125):
+            (docs / f"{number}.md").touch()
         source = project / "Sources/Example.swift"
         source.write_text("// Staged user work.\n")
         run(["git", "init", "--quiet"], project)
         run(["git", "add", "Sources/Example.swift"], project)
+        run(["git", "add", "README.md"], project)
+        readme = project / "README.md"
+        stamp = readme.stat()
+        os.utime(readme, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 10_000_000_000))
         source.write_text("// Staged user work.\n// Additional unstaged work.\n")
         (project / "node_modules").mkdir()
         (project / "node_modules/ignored.md").write_text("Ignored dependency context.\n")
         before = snapshot(project)
         index = (project / ".git/index").read_bytes()
-        status = run(["git", "status", "--porcelain"], project)
+        status = run(["git", "--no-optional-locks", "status", "--porcelain"], project)
         results = [
             json.loads(run([sys.executable, str(ROOT / "scripts/probe.py"), str(project)], project))
             for _ in range(2)
@@ -69,12 +84,28 @@ def check_probe():
         require(results[0] == results[1], "Probe rerun changed its report")
         report = results[0]
         require(report["containers"] == ["Example.xcodeproj"], "Project was not discovered")
+        require(report["internal_workspaces"] == [str(internal.relative_to(project))], "Internal workspace missing")
+        require(report["context_files_omitted"] > 0 and len(report["context_files"]) == 120, "Context limit missing")
+        require(report["instruction_files"]["Sources/CLAUDE.md"]["resolved"] == str(project.resolve() / "AGENTS.md"),
+                "Nested instruction link missing")
+        require({".github/workflows/ci.yml", "scripts/verify", "Config/App.xcconfig"} <= set(report["build_files"]),
+                "Build inputs lost from bounded inventory")
         require(report["shared_schemes"] == [str(scheme.relative_to(project))], "Scheme missing")
         require(report["instruction_files"]["CLAUDE.md"]["symlink"], "CLAUDE symlink not detected")
         require(not any("node_modules" in x for x in report["context_files"]), "Probe traversed dependencies")
         require(snapshot(project) == before, "Probe changed fixture files")
         require((project / ".git/index").read_bytes() == index, "Probe changed the Git index")
-        require(run(["git", "status", "--porcelain"], project) == status, "Probe changed Git status")
+        require(run(["git", "--no-optional-locks", "status", "--porcelain"], project) == status, "Probe changed Git status")
+
+
+def check_examples():
+    folder = ROOT / "assets/harness/config"
+    base = json.loads((folder / "agent-build.example.json").read_text())
+    strict = json.loads((folder / "test-regime.example.json").read_text())
+    required = {"budgets", "problem_log", "foreign_simulator_wait_seconds", "stall_seconds"}
+    require(required.isdisjoint(base) and required <= strict.keys(), "Strict policies must be opt-in")
+    require(set(base["test_targets"]) == set(strict["unit_test_targets"] + strict["ui_test_targets"]),
+            "Strict example lost a required target")
 
 
 def check_nested_entries(base, name):
@@ -160,6 +191,7 @@ def main():
     for relative in executables:
         require(os.access(ROOT / relative, os.X_OK), f"Missing executable bit: {relative}")
     check_probe()
+    check_examples()
     check_portable_paths()
     print(json.dumps({"result": "PASS", "name": NAME, "nested_skills": sorted(NESTED),
                       "files_checked": len(files), "local_links": links,

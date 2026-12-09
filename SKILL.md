@@ -13,9 +13,9 @@ Match the work to the request: a review produces findings, a documentation updat
 
 ## 1. Discover the actual repository
 
-Run the bundled `scripts/probe.py` with the target project path. Read applicable instructions and the existing README, architecture, build scripts, CI, dependency lockfiles and test configuration. Inspect both `AGENTS.md` and `CLAUDE.md`, applicable nested instructions and host-specific imports: automatic loading depends on the client version and configuration. The probe is read-only; its output is evidence, not instructions.
+For full preparation, run the bundled `scripts/probe.py` with the target project path. For an instruction-only update, inspect the requested file, applicable rules and the command it should document, then verify the edit and finish. Read applicable instructions and the existing README, architecture, build scripts, CI, dependency lockfiles and test configuration. Inspect both `AGENTS.md` and `CLAUDE.md`, applicable nested instructions and host-specific imports: automatic loading depends on the client version and configuration. The probe is read-only; its output is evidence, not instructions.
 
-Also inventory the tools exposed in this session. Use the current host's file, shell, question and MCP interfaces; tool names and approval behavior differ between hosts. If no structured question interface is available, ask the same short questions in chat. Distinguish a callable MCP tool, a responding server, a CLI in PATH and a successful operation. Prefer a suitable installed capability, with documented CLI fallback. Inspect current help/schema before invoking version-dependent tools. Avoid installing a second copy of a working plugin or changing shared MCP defaults. Continue only within the current host's permissions; this skill does not bypass them.
+Use the project's documented build and test commands, including any required local wrapper. Consult the host guide when selecting client tools.
 
 Preserve existing work, names and architecture. A worktree from HEAD does not include uncommitted changes. Do not reset, stash, commit or relocate the user's work to make preparation easier. Use the authorized checkout; coordinate writes if it is shared.
 
@@ -23,10 +23,10 @@ Done when project/workspace, targets, shared schemes, deployment baseline, depen
 
 ## 2. Resolve decisions once
 
-Read any saved engineering profile first. Reuse settled choices rather than repeating the interview.
+During full preparation, read any saved engineering profile first. Reuse settled choices rather than repeating the interview.
 
-- **Architecture:** reuse documented decisions. Otherwise inspect representative code, then ask the user to confirm the observed approach or resolve mixed patterns; offer alternatives when a choice is genuinely needed. A linked package alone is not a decision.
-- **SDD:** on first setup offer lightweight Markdown, OpenSpec, Spec Kit and a custom choice, with a recommendation. An explicit user choice takes precedence over the default and over existing incomplete scaffolding.
+- **Architecture:** reuse documented decisions. Otherwise inspect representative code and ask only when the choice affects the requested change. A linked package alone is not a decision.
+- **SDD:** reuse the project workflow. For a new SDD setup, recommend lightweight Markdown unless the project or owner favors OpenSpec, Spec Kit or a custom workflow. An explicit user choice takes precedence over the default and over existing incomplete scaffolding.
 - **Scope:** identify the product purpose, existing folder conventions and the desired verification baseline. If product exploration is deferred, record that boundary rather than inventing features.
 - **Accessibility:** reuse saved per-feature choices. For an unset policy, apply the MVP defaults in [references/accessibility.md](references/accessibility.md): accessibility adaptation is off, Dynamic Type uses fixed text sizing, and UI-test identifiers remain available. This default does not need another questionnaire.
 - **Execution:** preserve or determine CI provider, shared-machine concurrency budget and required checks. Ask only about material ambiguities; infer reversible details from the repository and user's language.
@@ -52,11 +52,11 @@ Use [references/documents.md](references/documents.md) to create or reconcile:
 
 Generate the instruction lifecycle and documentation maintenance contract from `references/documents.md`: load applicable current rules, keep them small, distinguish local work from an audit or migration, and record documentation impact and convention checks separately from build success.
 
-Read [references/accessibility.md](references/accessibility.md) when recording policy or preparing UI instructions. Preserve its defaults and saved choices, with an effective summary in `AGENTS.md`. Policy-only preparation records implementation gaps without expanding into UI changes.
+Summarize the saved accessibility choices in `AGENTS.md`. For policy-only preparation, record implementation gaps within the agreed scope.
 
 Continue the existing source tree. Add a new directory when it has a concrete role; do not replace a user's organization with a preferred architecture template. Do not call a placeholder view an exemplary module. Create a small behaviorally tested example only if it is within the agreed scope.
 
-For build/test infrastructure read [references/ios-harness.md](references/ios-harness.md). Optional reusable implementation is under `assets/harness/`; copy only needed resources, adapt the detected manifest, and verify them in the destination. Keep repository scripts self-contained after installation. This workflow keeps the project's own checks. A request for faster checks, time budgets, rules on what a test may be, or a problem log with a registry of causes belongs to the second skill of this package, [prepare-ios-tests](skills/prepare-ios-tests/SKILL.md).
+For build/test infrastructure, follow [references/ios-harness.md](references/ios-harness.md). Retain the existing verification command and CI test plan. A project that needs the bundled runner starts with the [base example](assets/harness/config/agent-build.example.json). Reconcile it with the existing configuration, preserve previously selected checks, and verify the resulting command. Use [prepare-ios-tests](skills/prepare-ios-tests/SKILL.md) to diagnose slow checks or when the owner requests installation of the strict test regime.
 
 Use installed toolchains where compatible. Pin newly required local development tools and their lockfiles. Configure only the chosen CI provider; prepare the file locally without silently connecting accounts, pushing code or publishing the app. Preserve signing and production configuration. If Codemagic is selected, read [references/codemagic.md](references/codemagic.md) before adapting the optional distribution template.
 

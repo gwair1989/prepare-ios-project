@@ -139,13 +139,17 @@ def check(root, settings):
     legacy = set(settings["legacy"])
     logs = {}
     for key, change in folders.items():
-        verification = change / settings["verification"]
-        if key in legacy or not verification.is_file():
+        if key in legacy:
             continue
-        done = spec_done(change, settings)
+        done = table[key] == "done" if key in table else spec_done(change, settings)
+        verification = change / settings["verification"]
+        name = verification.relative_to(root)
+        if not verification.is_file():
+            if done:
+                errors.append(f"{name}: missing verification file for completed change")
+            continue
         text = FENCE.sub("", verification.read_text())
         body = problem_section(text)
-        name = verification.relative_to(root)
         if body is None:
             if done:
                 errors.append(f"{name}: needs '## Problems and attempts'")
@@ -155,10 +159,7 @@ def check(root, settings):
         if len(ANY_ENTRY.findall(text)) != len(ANY_ENTRY.findall(body)):
             log_errors.append("an entry heading sits outside the section or not at level ###")
         errors += [f"{name}: {error}" for error in log_errors]
-        # Entries are registered when the change is accepted: done in the status table when the
-        # project keeps one, otherwise (or for a change with no row there) done in its spec.
-        registered = table.get(key) == "done" or (key not in table and done)
-        logs[key] = (entries, registered)
+        logs[key] = (entries, done)
 
     registry = root / settings["registry"]
     label = settings["registry"]

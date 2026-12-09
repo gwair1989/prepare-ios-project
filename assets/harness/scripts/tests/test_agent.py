@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 import multiprocessing
 from pathlib import Path
 import tempfile
@@ -377,6 +378,12 @@ class LadderTests(unittest.TestCase):
         self.assertIn("ARCHS=arm64", tests)
         self.assertIn("platform=iOS Simulator,id=" + runner.simulator, tests)
         self.assertIn("-only-testing:ExampleTests", tests)
+        self.assertNotIn("-testPlan", build + tests)
+        runner.config["test_plan"] = "Full CI"
+        runner.build_for_testing()
+        for args in (calls[-1][1], runner.test_arguments(Path("/out/full.xcresult"), [])):
+            self.assertEqual(args[args.index("-testPlan") + 1], "Full CI")
+        self.assertEqual(runner.report["test_plan"], "Full CI")
         self.assertEqual([word for word in build + tests if word in ("build", "test")], [])
 
 
@@ -496,20 +503,25 @@ class BudgetTests(unittest.TestCase):
 
     def test_budgets_cannot_pass_on_results_that_carry_no_durations(self):
         runner = new_runner(budgets=BUDGETS)
-        runner.take_cases([{"name": "ExampleTests/first()", "kind": "unit", "seconds": None},
-                           {"name": "ExampleTests/second()", "kind": "unit", "seconds": None}])
+        runner.cases = [{"name": "ExampleTests/first()", "kind": "unit", "seconds": None},
+                        {"name": "ExampleTests/second()", "kind": "unit", "seconds": None}]
         with patch("sys.stdout", io.StringIO()), self.assertRaises(agent.CheckFailed) as failure:
             runner.check_budgets()
-        self.assertIn("no test durations", str(failure.exception))
+        self.assertIn("ExampleTests/second() has no recorded duration", str(failure.exception))
 
-    def test_one_case_without_a_duration_counts_as_zero_seconds(self):
-        runner = new_runner(budgets=BUDGETS)
-        runner.take_cases([{"name": "ExampleTests/skipped()", "kind": "unit", "seconds": None},
-                           {"name": "ExampleTests/fast()", "kind": "unit", "seconds": 0.2}])
-        with patch("sys.stdout", io.StringIO()):
+    def test_one_unknown_duration_is_reported_only_against_its_own_budget(self):
+        runner = new_runner(budgets={"unit_test_seconds": 1, "enforced": False})
+        runner.cases = [{"name": "unknown", "kind": "unit", "seconds": None},
+                        {"name": "zero", "kind": "unit", "seconds": 0.0},
+                        {"name": "fast", "kind": "unit", "seconds": 0.2},
+                        {"name": "other", "kind": "ui", "seconds": None}]
+        runner.check_budgets()
+        self.assertEqual(runner.report["untimed_test_names"], ["unknown", "other"])
+        self.assertEqual(runner.report["budget_violations"], ["unknown has no recorded duration for its unit budget"])
+        self.assertEqual([case["seconds"] for case in runner.report["slowest_tests"]], [0.2, 0.0])
+        runner.config["budgets"]["enforced"] = True
+        with self.assertRaisesRegex(agent.CheckFailed, "unknown has no recorded duration"):
             runner.check_budgets()
-        self.assertEqual(runner.report["budget_violations"], [])
-        self.assertEqual([case["seconds"] for case in runner.cases], [0.0, 0.2])
 
     def test_package_report_gives_each_case_its_seconds(self):
         report = ('<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="TestResults" tests="2">'
@@ -519,6 +531,15 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(agent.package_cases(report), [
             {"name": "CoreTests.MathTests/doubles()", "kind": "package", "seconds": 0.25},
             {"name": "CoreTests.MathTests/slow()", "kind": "package", "seconds": 1.5}])
+
+    def test_unlisted_simulator_cases_only_affect_configured_per_test_budgets(self):
+        runner = new_runner()
+        runner.report["unlisted_simulator_tests"] = 3
+        runner.check_budgets()
+        self.assertEqual(runner.report["budget_violations"], [])
+        runner.config["budgets"] = {"ui_test_seconds": 60}
+        with self.assertRaisesRegex(agent.CheckFailed, "xcresult lists no test cases"):
+            runner.check_budgets()
 
     def test_run_over_budget_fails_and_names_each_slow_test(self):
         runner = new_runner(budgets=BUDGETS)
@@ -613,12 +634,17 @@ class WatchdogTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
+    def setUp(self):
+        capture_patch = patch.object(agent, "capture")
+        self.describe = capture_patch.start()
+        self.addCleanup(capture_patch.stop)
+        self.describe.return_value = json.dumps({"targets": [
+            {"type": "test", "path": "Checks", "sources": ["MathTests.swift"]}]})
+
     def package(self, directory, with_tests):
-        root = Path(directory)
-        (root / "Core/Sources/Core").mkdir(parents=True)
-        if with_tests:
-            (root / "Core/Tests/CoreTests").mkdir(parents=True)
-            (root / "Core/Tests/CoreTests/MathTests.swift").write_text("import Testing\n")
+        if not with_tests:
+            self.describe.return_value = json.dumps({"targets": [
+                {"type": "library", "sources": ["Core.swift"]}, {"type": "test", "sources": []}]})
         return new_runner(directory, packages=["Core"])
 
     def test_package_tests_build_and_run_on_the_host_without_xcodebuild(self):
@@ -636,12 +662,18 @@ class PackageTests(unittest.TestCase):
 
             runner.run = run
             runner.package_tests("MathTests")
+            self.describe.assert_called_once_with(
+                ["swift", "package", "--package-path", "Core", "--scratch-path",
+                 str(runner.cache / "packages/Core"), "describe", "--type", "json"],
+                runner.root, timeout=30)
             self.assertEqual([name for name, _ in calls], ["package-build-Core", "package-test-Core"])
             build, test = calls[0][1], calls[1][1]
             self.assertEqual(build[:2], ["swift", "build"])
             self.assertIn("--build-tests", build)
             self.assertEqual(test[:2], ["swift", "test"])
             self.assertIn("--skip-build", test)
+            self.assertIn("--parallel", test)
+            self.assertEqual(test[test.index("--num-workers") + 1], "1")
             self.assertEqual(test[test.index("--filter") + 1], "MathTests")
             for args in (build, test):
                 self.assertEqual(args[args.index("--package-path") + 1], "Core")
@@ -652,9 +684,6 @@ class PackageTests(unittest.TestCase):
 
     def two_packages(self, directory):
         root = Path(directory)
-        for name in ("Packages/Core", "Packages/CoreUI"):
-            (root / name / "Tests/SomeTests").mkdir(parents=True)
-            (root / name / "Tests/SomeTests/SomeTests.swift").write_text("import Testing\n")
         runner = new_runner(directory, packages=["Packages/Core", "Packages/CoreUI"])
         runner.output = root / "run"
         runner.output.mkdir()

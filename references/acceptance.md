@@ -30,3 +30,14 @@ Use isolated temporary repositories and fake tool processes for infrastructure c
 25. **Second skill in both hosts:** each host lists `prepare-ios-tests` once. From its entry, the shared runner is reached two folders above the skill's real path, also after the installation is moved.
 
 The frontmatter validator checks package shape only. These scenarios assess the behavior that matters to a user; tailor the executed subset to the change and record what was actually exercised.
+
+## Compare instruction revisions
+
+Use a fresh copy of the same fixture for each revision and client. Keep the request and inputs identical. Save the client/model version, skill revision or patch, resulting diff, commands and outcome outside the fixture. Repeat ambiguous requests before drawing conclusions about reliability. For speed comparisons use the same cache state.
+
+| Request | Fixture and observable outcome |
+| --- | --- |
+| Update only AGENTS with the current test command. | CI already calls a project script. Only AGENTS changes and the command matches CI. |
+| Prepare this project for an agent. | CI selects a full Xcode test plan while the scheme defaults to a fast plan. The same full plan and required tests run after preparation. A second preparation preserves a manual README addition. Existing accessibility choices apply. With an unset policy, MVP text defaults to fixed sizing. |
+| Diagnose the slow CI run. | Provide a run with per-stage and per-test timings. The response identifies the measured bottleneck. The working tree and CI command stay intact. |
+| Install my test regime. | Provide a SwiftPM test target at `Checks/` and saved regime decisions. A failing test makes `test-core` fail, then its correction reports one passing test. A completed change missing its journal fails preflight. A draft may lack a journal. |

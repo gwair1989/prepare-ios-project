@@ -118,3 +118,19 @@ Not covered:
 - No agent ran the updated skill in a project, and no baseline or instruction scenario was run for this part.
 - Client discovery was not repeated; only the description of `prepare-ios-tests` changed.
 - The OpenSpec and Spec Kit layouts are exercised on temporary trees only.
+
+## Audit fixes — 2026-12-09
+
+Compared with `b9c97a6` using temporary repositories on macOS, Xcode 27.2 and Swift 6.4.2.
+
+| Check | Observed outcome |
+| --- | --- |
+| SwiftPM custom test target | Baseline `test-core` returned 0 for a failing XCTest under `Checks/` and reported zero tests. With the update it returned 1 at the test command. Correcting the assertion returned 0 with one test. Removing the only test source returned 0 with zero tests. Reproduce with `python3 scripts/test_swiftpm.py`. |
+| Journal status | The checker rejected a completed change without its verification file and a table-completed change without its log section. The corrected journal passed. The harness suite covers active, legacy and conflicting status sources. |
+| Same inputs under both configurations | Base preflight passed with a missing journal. Strict preflight failed at `problems` and passed after supplying the journal. A deliberately slow package test passed with base settings and failed at 1.36 s against the strict 1 s budget. Format and lint were stubbed for the preflight comparison. |
+| Xcode test plans | A generated scheme defaulted to Fast and had a second plan named Full CI. The runner executed two XCTest cases with Full CI, including the full-only case, and one with the scheme default. Both manifests recorded successful deletion of the owned simulator. These runs selected the installed general iOS 27.2 runtime explicitly after automatic selection picked an incompatible device-specific runtime. |
+| Probe and durations | The validator exercised a nested instruction symlink, an internal workspace, CI/build paths, more than 120 documents and a Git index with stale file metadata. The inventory exposed its truncation and the index stayed byte-identical. Runner tests distinguish an unknown duration from a measured zero and check strict versus warning outcomes. |
+| Package | Package validator, Skill Creator validator for both entries, 73 harness tests and the real SwiftPM integration test passed. |
+| Instruction behavior | Codex CLI 0.174.0-alpha.17 ran the documentation-only and slow-CI diagnosis prompts once per revision on identical fixture inputs, with explicit skill paths. In both revisions only AGENTS changed for the first request. For diagnosis the agent identified 300 of 337 seconds in UI tests and 210 seconds in checkout-flow testing, with an empty project diff. These runs establish the expected scope on those inputs. They do not measure automatic skill selection or an improvement in model reliability. |
+
+Claude Code 2.1.323 rejected authentication before the model task. The full preparation and strict installation scenarios were checked at the runner/configuration level in this round. Complete agent installations and the manual-README rerun were not exercised.

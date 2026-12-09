@@ -1,15 +1,15 @@
 ---
 name: prepare-ios-tests
-description: Use when the checks of an iOS Swift/Xcode project take longer than its development, when its tests need time budgets or cheaper check levels than one full gate, when problems of agent work need one log format and a registry of causes, or before the first feature of a project prepared for agent work in Codex or Claude Code.
+description: Diagnose slow verification in a Swift/Xcode project, or install the requested iOS test regime with check levels, time budgets and a problem registry.
 ---
 
-# Install the test regime
+# Diagnose slow checks or install the iOS test regime
 
-Install one proven regime as it is: check levels, time budgets, rules on what a test may be, and a problem log with a registry of causes. It was built after a project whose checks took longer than its development.
+For a diagnosis, inspect the existing CI command, test plan and run evidence using step 1. Report the measured costs, their causes and gaps in the evidence. Finish with the findings. If measurements are missing, use an authorized existing check to obtain them.
 
-The regime is **closed**: the same parts, the same rules and the same four decisions in every project. Each part answers a measured loss. What is left out (a nightly run, test selection by diff, automatic retries, a second simulator slot, a report tool, snapshot infrastructure) answers none of them and is one more mechanism to keep working. An idea beyond the regime goes to the owner as a proposal in the handoff and stays out of the repository. When the owner asks for one of them, say at once what the regime does about the same loss, install the regime, and put the request in the handoff as a proposal to decide with the measured numbers.
+For an installation, follow the steps below. The regime includes the levels, budgets, test rules and problem registry. Reuse agreed decisions and raise any conflict with a direct request before applying a conflicting rule.
 
-This skill is one of two in the package `prepare-ios-project` and shares its runner. It is opened through a link, so find the package root from the real path: `realpath <directory of this SKILL.md>/../..`. The runner is `assets/harness/scripts/agent.py` there, its tests are beside it, and the configuration keys are in `assets/harness/config/agent-build.example.json`. A project without `scripts/agent.py` first receives the bundled runner, as `references/ios-harness.md` of the package describes.
+Resolve the package root two folders above this skill's real directory. The shared runner and tests live in `assets/harness/scripts/`. For a project without the runner, adapt the [base configuration](../../assets/harness/config/agent-build.example.json) using the [harness guide](../../references/ios-harness.md).
 
 ## The regime
 
@@ -31,7 +31,7 @@ Done when you can state those numbers and where they came from.
 
 ## 2. Ask the owner once
 
-One round, these four decisions, the recommended answer first. Every other choice has a fixed answer in the regime.
+Read the engineering profile first. Reuse the recorded values. Ask about the remaining decisions together and give the recommended answer first.
 
 1. **Budgets.** Recommended: the defaults of [test-rules.md](references/test-rules.md). When step 1 shows tests over them: the defaults, reported and not enforced until the list is empty.
 2. **UI routes.** Propose the closed list from the product's main flows, as its specification or the owner states them. A UI test the project has that is a route is on the list. The routes and the unit tests together fit the budget of a run. The owner confirms the list.
@@ -42,8 +42,8 @@ Save the answers where the project records decisions, such as its engineering pr
 
 ## 3. Install the levels
 
-- Runner: copy `agent.py` and `tests/test_agent.py` from the package. When the project's copy carries edits of its own (its `git log -- scripts/agent.py` shows them), port them onto the new runner and keep both sets of tests. An edit that contradicts the regime is left out and named in the handoff.
-- Configuration: `unit_test_targets` and `ui_test_targets` in place of `test_targets`, then `budgets`, `stall_seconds`, `foreign_simulator_wait_seconds`, and `packages` when there is a package. The project's other keys stay.
+- Runner: copy `agent.py` and `tests/test_agent.py` from the package. When the project's copy carries edits of its own (its `git log -- scripts/agent.py` shows them), port them onto the new runner and keep both sets of tests. Resolve conflicting local behavior with the owner before replacing it.
+- Merge the [strict example settings](../../assets/harness/config/test-regime.example.json) into the single project `config/agent-build.json`. Classify all existing test targets as unit or UI before replacing `test_targets`. Apply the agreed budgets and journal paths, retain the CI test plan and add `packages` for selected local packages. Preserve unrelated keys and previously agreed values on reruns.
 - Entry points: `scripts/preflight` and `scripts/quick`, with `scripts/test-core` for a package and `scripts/build-release` for the Release check. Each is a copy of the project's `scripts/verify` with its own level in place of `verify`, and passes its arguments on to the runner. `scripts/build`, `scripts/test` and `scripts/verify` stay; make sure `scripts/test` passes `--only` on.
 - The package, when the owner agreed: [local-package.md](references/local-package.md).
 - Problem log, by [problem-log.md](references/problem-log.md): copy `check_problems.py` and `tests/test_check_problems.py` beside the runner, add `problem_log` to the configuration, and create the registry. Changes whose logs predate the format go to `legacy`, and their causes into the registry.

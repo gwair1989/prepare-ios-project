@@ -116,6 +116,25 @@ class ProblemLogTests(unittest.TestCase):
         self.assertFalse(any("0002-P1 is not registered" in error for error in errors), errors)
         self.assertTrue(any("0009-P1 is not registered" in error for error in errors), errors)
 
+    def test_done_requires_file_and_section_from_the_effective_status(self):
+        self.settings = {"status_table": "Docs/status.md"}
+        table = self.root / "Docs/status.md"
+        self.change("0001-login", "No problems.")
+        verification = self.root / "Docs/changes/0001-login/verification.md"
+        verification.unlink()
+        table.write_text("")
+        self.assert_error("missing verification file")
+        table.write_text("| 0001-login | active |\n")
+        self.assertEqual(self.errors(), [])
+        self.change("0001-login", "No problems.", status="active")
+        table.write_text("| 0001-login | done |\n")
+        verification.write_text("# Verification\n")
+        self.assert_error("needs '## Problems and attempts'")
+        verification.unlink()
+        self.assert_error("missing verification file")
+        self.settings["legacy"] = ["0001"]
+        self.assertEqual(self.errors(), [])
+
     def test_repeats_name_a_known_entry_and_join_the_row_of_their_cause(self):
         self.change("0002-login", self.entry("0002-P1"), status="active")
         self.change("0003-sync", self.entry("0003-P1", repeat="0001-P9"), status="active")

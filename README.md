@@ -14,7 +14,7 @@ It discovers the project and installed tools, preserves your folders and archite
 - Separate build artifacts and owned simulators, with a machine lock for participating heavy jobs.
 - Honest verification evidence, including failures, skipped checks and remaining questions.
 
-The package has a second skill, [`prepare-ios-tests`](skills/prepare-ios-tests/SKILL.md). It installs one fixed test regime in a prepared project: check levels from seconds to the full gate, time budgets that fail a run, and rules on what a test may be. Use it when checks take longer than development, or before the first feature. In a project that already has tests it reports the ones that break the rules and changes none of them.
+The second skill, [prepare-ios-tests](skills/prepare-ios-tests/SKILL.md), can diagnose slow checks from the project's timings. A request to install the strict regime adds check levels, time budgets, test rules and a problem registry. Start ordinary preparation with the [base example](assets/harness/config/agent-build.example.json). Only the installation workflow merges [strict settings](assets/harness/config/test-regime.example.json) into the same project config.
 
 `prepare-ios-project` adapts to your repository; it does not impose TCA, OpenSpec or a particular CI provider. MCP servers and plugins are optional capabilities. The included probe and runner use Python's standard library.
 
@@ -70,6 +70,8 @@ python3 -m unittest discover -s assets/harness/scripts/tests -v
 ```
 
 The first command checks portable package metadata, local references, example JSON, read-only discovery and shared-client path fixtures (including relocation and operation without Codex UI metadata). The second exercises the bundled runner: locking, cleanup, failure behavior, check levels, time budgets and refusals. Neither command builds an iOS app or proves an agent can complete a full preparation task.
+
+On a Mac with Xcode, run `python3 scripts/test_swiftpm.py` to exercise a real Swift package with tests under a custom path. It checks a failing XCTest, the corrected test and a package with an empty test target.
 
 For updates, inspect `git status` and preserve any local customizations, then use `git pull --ff-only` in the installation. A shared Claude Code link sees the same update.
 
