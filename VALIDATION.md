@@ -102,3 +102,19 @@ Not covered:
 - Not run live, covered by runner tests only: the foreign-simulator refusal, the stall stop, `--filter` across several packages, a budget violation in a simulator test, a result bundle without test durations.
 - Open review finding: package tests outside a `Tests` folder are not found; `references/ios-harness.md` states it.
 - No Codex task ran with the skill.
+
+## Problem log and registry — 2026-12-09
+
+Added the problem log with a registry of causes to the regime of `prepare-ios-tests`, after the same part was built in RoseBeat (its change 0023). Design: [docs/specs/2026-12-09-problem-registry-design.md](docs/specs/2026-12-09-problem-registry-design.md).
+
+| Check | Result |
+| --- | --- |
+| Bundled harness tests | 71 passed: 12 new for `check_problems.py` (entry format, malformed and misplaced headings, headings inside code blocks, duplicate entries, legacy changes, registration by spec and by status table, repeats and their rows, registry rows, numbered, named and archived folders) and one for the `problems` step of preflight |
+| Package validator | PASS: 31 files, 37 local links, executable bit of `check_problems.py` |
+| Same rules in a project | RoseBeat runs the RoseBeat version of these rules in `scripts/check-docs`. Its reviews found five defects of the heading and code-block handling; this version carries the fixes and a test for each |
+
+Not covered:
+
+- No agent ran the updated skill in a project, and no baseline or instruction scenario was run for this part.
+- Client discovery was not repeated; only the description of `prepare-ios-tests` changed.
+- The OpenSpec and Spec Kit layouts are exercised on temporary trees only.

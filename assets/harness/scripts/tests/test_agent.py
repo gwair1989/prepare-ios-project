@@ -172,6 +172,19 @@ def new_runner(directory="/nonexistent", **config):
     return runner
 
 
+class PreflightTests(unittest.TestCase):
+    def steps(self, **config):
+        runner = new_runner(source_directories=["App"], **config)
+        names = []
+        runner.run = lambda name, args, **options: names.append(name)
+        runner.preflight()
+        return names
+
+    def test_problem_log_check_runs_only_when_configured(self):
+        self.assertNotIn("problems", self.steps())
+        self.assertEqual(self.steps(problem_log={"registry": "Docs/problems.md"})[-1], "problems")
+
+
 def gate_runner(**config):
     runner = new_runner(**config)
     runner.simulator = "OWN"

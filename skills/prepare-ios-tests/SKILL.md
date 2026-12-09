@@ -1,11 +1,11 @@
 ---
 name: prepare-ios-tests
-description: Use when the checks of an iOS Swift/Xcode project take longer than its development, when its tests need time budgets or cheaper check levels than one full gate, or before the first feature of a project prepared for agent work in Codex or Claude Code.
+description: Use when the checks of an iOS Swift/Xcode project take longer than its development, when its tests need time budgets or cheaper check levels than one full gate, when problems of agent work need one log format and a registry of causes, or before the first feature of a project prepared for agent work in Codex or Claude Code.
 ---
 
 # Install the test regime
 
-Install one proven regime as it is: check levels, time budgets and rules on what a test may be. It was built after a project whose checks took longer than its development.
+Install one proven regime as it is: check levels, time budgets, rules on what a test may be, and a problem log with a registry of causes. It was built after a project whose checks took longer than its development.
 
 The regime is **closed**: the same parts, the same rules and the same four decisions in every project. Each part answers a measured loss. What is left out (a nightly run, test selection by diff, automatic retries, a second simulator slot, a report tool, snapshot infrastructure) answers none of them and is one more mechanism to keep working. An idea beyond the regime goes to the owner as a proposal in the handoff and stays out of the repository. When the owner asks for one of them, say at once what the regime does about the same loss, install the regime, and put the request in the handoff as a proposal to decide with the measured numbers.
 
@@ -21,6 +21,7 @@ This skill is one of two in the package `prepare-ios-project` and shares its run
 | Refusals | A command with no output is stopped. The gate does not start beside a simulator it does not own. |
 | Rules | Where a test lives, a closed list of UI routes, behaviour instead of appearance, no waiting for time. |
 | Working order | The cheapest level that can fail for the change; the gate once, at the handoff. |
+| Problem log | Every change records its problems in one format; a registry joins their causes across changes; `preflight` checks both. A repeated cause gets an owner. |
 
 ## 1. Measure
 
@@ -45,14 +46,15 @@ Save the answers where the project records decisions, such as its engineering pr
 - Configuration: `unit_test_targets` and `ui_test_targets` in place of `test_targets`, then `budgets`, `stall_seconds`, `foreign_simulator_wait_seconds`, and `packages` when there is a package. The project's other keys stay.
 - Entry points: `scripts/preflight` and `scripts/quick`, with `scripts/test-core` for a package and `scripts/build-release` for the Release check. Each is a copy of the project's `scripts/verify` with its own level in place of `verify`, and passes its arguments on to the runner. `scripts/build`, `scripts/test` and `scripts/verify` stay; make sure `scripts/test` passes `--only` on.
 - The package, when the owner agreed: [local-package.md](references/local-package.md).
+- Problem log, by [problem-log.md](references/problem-log.md): copy `check_problems.py` and `tests/test_check_problems.py` beside the runner, add `problem_log` to the configuration, and create the registry. Changes whose logs predate the format go to `legacy`, and their causes into the registry.
 
-Done when `python3 -m unittest discover -s scripts/tests` passes and every level has its entry point.
+Done when `python3 -m unittest discover -s scripts/tests` passes, `python3 scripts/check_problems.py` prints `problem logs ok`, and every level has its entry point.
 
 ## 4. Write the rules
 
-Write the five sections of [test-rules.md](references/test-rules.md) into the project's testing document, and the commands into its agent entry point and wherever else the project lists its commands. A rule of the project that the regime replaces, such as the full gate after every edit, is removed. A rule that existing tests still need stays, marked as theirs.
+Write the five sections of [test-rules.md](references/test-rules.md) into the project's testing document, and the commands into its agent entry point and wherever else the project lists its commands. Write the entry format of [problem-log.md](references/problem-log.md) where the project describes a change's verification file, the registration step where it describes accepting a change, and a pointer to the registry into its agent entry point. A rule of the project that the regime replaces, such as the full gate after every edit, is removed. A rule that existing tests still need stays, marked as theirs.
 
-Done when each section is there with the project's names and values, and each rule has one home.
+Done when each section and the problem-log rules are there with the project's names and values, and each rule has one home.
 
 ## 5. Report on the tests the project has
 
@@ -64,17 +66,18 @@ Done when every test over a budget and every test that breaks a rule is in the r
 
 1. The runner's tests pass.
 2. A temporary slow test shows that a budget violation is caught and named in the mode the project is in: a failed run when budgets are enforced, the warning when they are not. Use the cheapest level that runs it. Remove the test.
-3. Each installed level passed once on the final sources: `scripts/test` with `--only` for one fast suite, and `scripts/verify` last. That passed `scripts/verify` is the gate of this change; it runs again only after a failure is fixed.
-4. In a project with tests over a budget, `budget_violations` of that run names the tests of the report.
+3. A temporary change folder whose log has an entry without its `- Cost:` line fails `scripts/preflight` at the step `problems`. Remove it.
+4. Each installed level passed once on the final sources: `scripts/test` with `--only` for one fast suite, and `scripts/verify` last. That passed `scripts/verify` is the gate of this change; it runs again only after a failure is fixed.
+5. In a project with tests over a budget, `budget_violations` of that run names the tests of the report.
 
-Done when line 1 has its test count and lines 2 and 3 a run id for each run. A check that did not run is reported as not run.
+Done when line 1 has its test count and lines 2 to 4 a run id for each run. A check that did not run is reported as not run.
 
 ## Handoff
 
 The final message has these parts, in this order:
 
 1. The gate before and after, in seconds, per command.
-2. The levels installed.
+2. The levels installed, and the problem log: the registry's path, the causes listed from earlier logs, the `legacy` changes.
 3. The four decisions.
 4. The report on existing tests: counts per rule, and the link. While tests are over a budget, also this: the gate stays as long as they are until the owner acts on the report.
 5. What was not verified.

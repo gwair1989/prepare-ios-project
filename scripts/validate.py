@@ -155,7 +155,9 @@ def main():
                 continue
             links += 1
             require((path.parent / unquote(target.split("#")[0])).exists(), f"Broken link in {path.name}: {target}")
-    for relative in ["scripts/probe.py", "assets/harness/scripts/agent.py", "assets/harness/scripts/install_tools.py"]:
+    executables = ["scripts/probe.py", "assets/harness/scripts/agent.py",
+                   "assets/harness/scripts/install_tools.py", "assets/harness/scripts/check_problems.py"]
+    for relative in executables:
         require(os.access(ROOT / relative, os.X_OK), f"Missing executable bit: {relative}")
     check_probe()
     check_portable_paths()

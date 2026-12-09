@@ -17,5 +17,6 @@
   "budgets": {"package_test_seconds": 1, "unit_test_seconds": 1, "ui_test_seconds": 60, "simulator_tests_seconds": 480, "enforced": true},
   "prerequisites": [],
   "sdd": "lightweight",
+  "problem_log": {"changes": "Docs/changes/[0-9][0-9][0-9][0-9]-*", "spec": "spec.md", "verification": "verification.md", "registry": "Docs/problems.md", "status_table": null, "legacy": []},
   "tools": {"swiftformat": "0.63.0", "swiftlint": "0.65.1", "xcbeautify": "3.2.1"}
 }

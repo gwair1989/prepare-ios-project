@@ -415,6 +415,8 @@ class Runner:
         self.run("harness-tests", [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests", "-v"])
         if self.config.get("spec_command"):
             self.run("specs", self.config["spec_command"])
+        if self.config.get("problem_log"):
+            self.run("problems", [sys.executable, "scripts/check_problems.py"])
         change = os.getenv("OPENSPEC_CHANGE")
         if change and self.config.get("sdd") == "openspec":
             self.run("change", ["scripts/spec", "validate", change, "--type", "change", "--strict", "--json", "--no-interactive"])
