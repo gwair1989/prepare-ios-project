@@ -18,7 +18,7 @@ Before writing an entry, look for its cause in the registry. Each entry is a hea
 - Attempts: what was tried and the result of each; repeats: N.
 - Cost: measured …; estimated … (say which is which).
 - State: closed, or open with what is left.
-- Prevention: the proposed prevention; owner: who.
+- Prevention: the proposed action, its owner and what to observe on the next comparable change.
 - Repeat of: none, or the registry cause it repeats, for example 0003-P2.
 ```
 
@@ -45,6 +45,8 @@ One row per cause of a problem met while building the project. The entries are i
 ```
 
 Cells hold no `|`. A cause with its row is never deleted: a fixed cause is closed.
+
+Use the existing Prevention field when following up. For example, a missing sync assertion escaped review twice. The owner adds an example covering both devices. At the next sync review, check whether the reviewer identifies an untested destination device before prompting. Link that observation from the cause's row, distinguishing a proposed check from its measured outcome. Use the original entry ID when handing the problem to another session.
 
 ## When entries are registered
 

@@ -6,6 +6,8 @@ It discovers the project and installed tools, preserves your folders and archite
 
 ## What it prepares
 
+Prepared projects include [working practices](assets/project-workflow.md) for clarifying product terms, recording architectural decisions, planning demonstrable tasks, testing observable behavior, reproducing bugs and reviewing against the spec and project conventions. The same guide covers iOS session handoff and follow-up through an existing problem log. The project's own instructions make these practices available in either client.
+
 - A practical `README.md`, compact `AGENTS.md`, and shared CLAUDE link or import wrapper preserving client-specific instructions.
 - An engineering profile, small maintained ruleset, scoped audit/migration contract and separate convention-check evidence.
 - A saved accessibility policy: MVP defaults keep text fixed and defer accessibility adaptation, with independent feature enablement later and stable identifiers for UI tests. Existing explicit choices are preserved. See [the policy](references/accessibility.md).

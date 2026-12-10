@@ -52,6 +52,8 @@ Use [references/documents.md](references/documents.md) to create or reconcile:
 
 Generate the instruction lifecycle and documentation maintenance contract from `references/documents.md`: load applicable current rules, keep them small, distinguish local work from an audit or migration, and record documentation impact and convention checks separately from build success.
 
+During full preparation or a requested setup of project instructions, adapt [Working on a change](assets/project-workflow.md) into the target repository. Carry its five practices, iOS handoff details and problem-log guidance into the project's existing docs or templates. In a small repository the relevant rules can live directly in `AGENTS.md`. Use local paths, language and commands, with conditional pointers from `AGENTS.md` to guidance placed elsewhere. Reconcile this text on reruns. Keep the project instructions usable from the checkout alone. Leave `/handoff` and `/retro` to Matt Pocock's tools. This package supplies the project context and registers neither command.
+
 Summarize the saved accessibility choices in `AGENTS.md`. For policy-only preparation, record implementation gaps within the agreed scope.
 
 Continue the existing source tree. Add a new directory when it has a concrete role; do not replace a user's organization with a preferred architecture template. Do not call a placeholder view an exemplary module. Create a small behaviorally tested example only if it is within the agreed scope.
@@ -66,7 +68,7 @@ Select checks for the changed scope; retain the project’s required gates. Docu
 
 1. Check instruction links, referenced paths, config syntax, and, for project preparation, shared schemes and discovery of real test targets.
 2. For infrastructure or application changes, run the applicable documented bootstrap, build and required tests through repository entry points. Capture exit codes, raw logs and result bundles.
-3. Validate the selected SDD artifacts. Distinguish planning completeness from implementation correctness.
+3. Validate the selected SDD artifacts. For an implemented change, trace an affected requirement to an actual test or observation. For instruction preparation, follow the project-local pointers from `AGENTS.md`. Check that a new reader can plan a demo and review both requirement coverage and project conventions.
 4. When installing or changing the harness, check isolation: separate artifacts, simulator ownership, real cross-process lock contention, failure propagation and cleanup limited to owned resources.
 5. Check repeatability of changed preparation outputs: reconciling the same inputs preserves manual content and introduces no duplicate instructions, directories or semantic changes. Unchanged inputs alone do not require another full build.
 6. Review the final diff against the initial state; report skipped or blocked checks explicitly. Missing tests are not passing tests.

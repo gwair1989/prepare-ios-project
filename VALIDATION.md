@@ -134,3 +134,19 @@ Compared with `b9c97a6` using temporary repositories on macOS, Xcode 27.2 and Sw
 | Instruction behavior | Codex CLI 0.174.0-alpha.17 ran the documentation-only and slow-CI diagnosis prompts once per revision on identical fixture inputs, with explicit skill paths. In both revisions only AGENTS changed for the first request. For diagnosis the agent identified 300 of 337 seconds in UI tests and 210 seconds in checkout-flow testing, with an empty project diff. These runs establish the expected scope on those inputs. They do not measure automatic skill selection or an improvement in model reliability. |
 
 Claude Code 2.1.323 rejected authentication before the model task. The full preparation and strict installation scenarios were checked at the runner/configuration level in this round. Complete agent installations and the manual-README rerun were not exercised.
+
+## Project working practices — 2026-12-10
+
+Exercised the [Reader examples](references/acceptance.md#work-on-a-prepared-project) on a disposable iOS project with a Swift package, a shared Reader scheme, a ReaderCI test plan and existing lightweight Markdown docs. Codex CLI 0.174.0-alpha.17 prepared the instructions. Fresh sessions received clean copies of the prepared project without its skill bundle.
+
+| Check | Observed outcome |
+| --- | --- |
+| Product language | Asked whether a star counts before the text has downloaded. With the decision supplied, a separate planning run recorded Saved and Downloaded in the product guide. |
+| Architectural decision and tasks | The plan recorded the compatibility reason for keeping removal markers, the storage benefit of deleting a row and the later migration cost. The private rename stayed in the change plan. The tasks included demos for reopening the store and using the Saved list, with their dependencies. |
+| Observable persistence | The in-memory store passed the same-instance assertion. Opening a new store on the same temporary file failed. After writing and reading the favorites from disk, the same `./Scripts/test --filter PersistenceTests.testStarSurvivesReopening` command passed. |
+| Reproducible sync defect | The original one-store suite passed. With two independent stores and article 42 starred in both, `./Scripts/test --filter FavoritesTests.testRemovingOfflineOnSecondDevice` failed only at B after delivery. With the receive fix, the identical command passed and the suite passed both XCTest cases. |
+| Review and handoff | Given the green one-store run, the reviewer identified the failing B requirement by inspecting the merge, checked the separate two-store testing rule and cited the passing assertion for A. The handoff included the branch, tested SHA, command and log, named the next two-store test and marked the ReaderCI simulator run pending. Asked for a first persistence test, the reviewer proposed reopening the same temporary location with a fresh instance and querying it through the public API. |
+| Base and strict journals | Base preparation kept troubleshooting in the change evidence. With the strict registry configured at `Docs/quality-history.md`, the generated task template used the original cause ID and registered repeats on acceptance. The checker rejected an open row without an owner and an accepted repeat missing from the row. Both corrected entries passed under the same cause. |
+| Checking prevention | A fresh session linked the subsequent review and the actual failing and passing two-store runs from the original cause's row. It kept the cause open because the repair had been demonstrated only in the separate test fixture. Historical entries stayed intact and the project checker passed. |
+
+The XCTest examples ran through the project's SwiftPM command on macOS. The session behavior checks used Codex and lightweight Markdown. The iOS simulator, Claude Code, OpenSpec and Spec Kit were outside this run.

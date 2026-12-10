@@ -2,6 +2,8 @@
 
 All branches link intent → acceptance scenarios → bounded implementation → evidence. Keep a quick path for a small fix; a large PRD is not required for a typo.
 
+Apply the [project workflow](../assets/project-workflow.md) to the chosen SDD system. Put a demo alongside each independently deliverable task in its native task list or ticket. Put the requirement and convention review outcomes in the existing verification or review record. For OpenSpec and Spec Kit preserve the tool's required headings and update the project's existing template or authoring instructions so the next change gets the same guidance.
+
 For every branch follow the maintenance and convention-change contract in [documents.md](documents.md). Include documentation impact and actual convention checks in task evidence; a small fix needs only a brief record. Rule migrations use the selected workflow with explicit scope and acceptance, not a second spec system.
 
 ## Lightweight Markdown
