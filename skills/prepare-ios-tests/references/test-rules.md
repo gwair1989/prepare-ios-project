@@ -27,12 +27,12 @@ Below the table, the closed list of UI routes: a numbered list, one line per rou
 | `scripts/test --only TARGET[/SUITE[/TEST]]` | One build, then the named tests; repeat `--only` for more. Without `--only`: every test, no preflight | yes | yes | In the red-green loop of a model or of one UI route. |
 | `scripts/quick` | Preflight, package tests, one build, the unit targets | yes | yes | When a piece of app code is finished. |
 | `scripts/verify` | Preflight, package tests, one build, every test | yes | yes | Once, at the handoff. It is the gate. |
-| `scripts/build` | Compiles the app and the test bundles | no | yes | To check that everything compiles. |
+| `scripts/build [--strict-warnings]` | Compiles the app and configured test bundles | no | yes | To check compilation. Use the flag for a fresh build that enforces the warning gate. |
 | `scripts/build-release` | Release build of the app; prints its path | no | yes | Before a milestone is accepted by hand. |
 
 Leave out `scripts/test-core` in a project without a package and `scripts/build-release` when the owner declined the Release check. Keep the project's existing command names where they already cover a role.
 
-After the table, state: every level that runs simulator tests compiles the app and the test bundles once, with `build-for-testing` for the architecture of the Mac, and runs the tests from that build; the checks that need no slot run before the run queues for it; where the evidence of a run is and what its manifest names (`action`, seconds per command, seconds waited for the slot, slowest tests, budget violations, foreign simulators).
+After the table, explain that simulator checks compile once with `build-for-testing` for the Mac's architecture and then run tests from that build. Checks that need no slot run before the run queues for it. State where the run manifest lives and which evidence it records, including command timings, slot wait, slowest tests, budget violations, foreign simulators and the warning report.
 
 ## 3. Budgets and refusals
 
@@ -50,6 +50,7 @@ After the table, state: every level that runs simulator tests compiles the app a
 - A budget is wall time on a machine that may be busy. A test that normally takes more than a third of its budget is already too slow. A parameterized test counts as one test. The first UI test of a run also pays the first launch of the app, tens of seconds; a route keeps its budget when it runs alone.
 - A refusal names the foreign simulator. Its owner shuts it down; a run stops only the simulator it created.
 - With `"enforced": false` the runner reports every violation and passes. State in the document which mode is on and what turns enforcement on. A new or changed test meets its budget in either mode; its author reads the warnings of the run.
+- Record the project's compiler warning mode. Ordinary Xcode builds report any diagnostics emitted for the files compiled in that run. `warnings.enforced: true` enables the gate on `verify`. The one-run `--strict-warnings` flag also enables it, using fresh DerivedData. Either strict path fails on a source warning within the checkout or an unavailable warning scan. Tool, linker and dependency warnings remain available in `warnings.other`. This check covers the selected iOS Simulator build. Host SwiftPM test targets require their own check.
 
 ## 4. Rules
 

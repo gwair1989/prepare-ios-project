@@ -16,7 +16,7 @@ Prepared projects include [working practices](assets/project-workflow.md) for cl
 - Separate build artifacts and owned simulators, with a machine lock for participating heavy jobs.
 - Honest verification evidence, including failures, skipped checks and remaining questions.
 
-The second skill, [prepare-ios-tests](skills/prepare-ios-tests/SKILL.md), can diagnose slow checks from the project's timings. A request to install the strict regime adds check levels, time budgets, test rules and a problem registry. Start ordinary preparation with the [base example](assets/harness/config/agent-build.example.json). Only the installation workflow merges [strict settings](assets/harness/config/test-regime.example.json) into the same project config.
+The second skill, [prepare-ios-tests](skills/prepare-ios-tests/SKILL.md), can diagnose slow checks from the project's timings. A request to install the strict regime adds check levels, time budgets, test rules and a problem registry. The runner reports compiler warnings from Xcode builds. The project can opt into a warning gate on `verify`, which builds with fresh DerivedData. Start ordinary preparation with the [base example](assets/harness/config/agent-build.example.json). Only the installation workflow merges [strict settings](assets/harness/config/test-regime.example.json) into the same project config.
 
 `prepare-ios-project` adapts to your repository; it does not impose TCA, OpenSpec or a particular CI provider. MCP servers and plugins are optional capabilities. The included probe and runner use Python's standard library.
 
@@ -71,7 +71,7 @@ python3 scripts/validate.py
 python3 -m unittest discover -s assets/harness/scripts/tests -v
 ```
 
-The first command checks portable package metadata, local references, example JSON, read-only discovery and shared-client path fixtures (including relocation and operation without Codex UI metadata). The second exercises the bundled runner: locking, cleanup, failure behavior, check levels, time budgets and refusals. Neither command builds an iOS app or proves an agent can complete a full preparation task.
+The first command checks portable package metadata, local references, example JSON, read-only discovery and shared-client path fixtures (including relocation and operation without Codex UI metadata). The second exercises the bundled runner's locking, cleanup, failure behavior, check levels, time budgets, compile warnings and refusals. Real Xcode build evidence is recorded in [VALIDATION.md](VALIDATION.md).
 
 On a Mac with Xcode, run `python3 scripts/test_swiftpm.py` to exercise a real Swift package with tests under a custom path. It checks a failing XCTest, the corrected test and a package with an empty test target.
 

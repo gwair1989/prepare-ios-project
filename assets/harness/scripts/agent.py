@@ -28,9 +28,13 @@ BUNDLE_KINDS = {"Unit test bundle": "unit", "UI test bundle": "ui"}
 # Levels: what each action runs. The xcodebuild part of a level holds the machine slot; the rest does not.
 PREFLIGHT_ACTIONS = ("preflight", "quick", "verify")
 PACKAGE_ACTIONS = ("test-core", "quick", "verify")
-SLOT_ACTIONS = ("resolve", "build", "build-release", "test", "quick", "verify")
 SIMULATOR_ACTIONS = ("test", "quick", "verify")
+COMPILE_ACTIONS = ("build", "build-release", *SIMULATOR_ACTIONS)
+SLOT_ACTIONS = ("resolve", *COMPILE_ACTIONS)
 ACTIONS = ("doctor", "resolve", "preflight", "test-core", "build", "build-release", "test", "quick", "verify")
+SOURCE_WARNING = re.compile(r"^(?P<path>/.+?\.(?:swift|m|mm|c|cc|cpp|h|hpp)):\d+(?::\d+)?:\s*warning:\s+")
+OTHER_WARNING = re.compile(r"(?:^|\s)warning:\s+")
+SOURCE_EXCERPT = re.compile(r"^\d*\s*\|")
 
 
 class CheckFailed(RuntimeError):
@@ -157,6 +161,27 @@ def package_cases(report):
             for case in ElementTree.fromstring(report).iter("testcase")]
 
 
+def scan_warnings(log, root):
+    """Read distinct diagnostics in order from the raw Xcode log."""
+    local = (root / ".agent-local").resolve()
+    warnings = {"source": [], "other": []}
+    with log.open(errors="replace") as stream:
+        for raw_line in stream:
+            line = raw_line.strip()
+            if SOURCE_EXCERPT.match(line):
+                continue
+            match = SOURCE_WARNING.match(line)
+            if match:
+                parents = Path(match["path"]).resolve().parents
+                if root in parents and local not in parents:
+                    warnings["source"].append(line)
+                    continue
+            elif not OTHER_WARNING.search(line):
+                continue
+            warnings["other"].append(line)
+    return {kind: list(dict.fromkeys(lines)) for kind, lines in warnings.items()}
+
+
 class Runner:
     def __init__(self, root=ROOT):
         self.root = Path(root).resolve()
@@ -168,6 +193,7 @@ class Runner:
         cache_key = hashlib.sha256(xcode.encode()).hexdigest()[:12]
         self.cache = self.root / ".agent-local/cache" / cache_key
         self.cache.mkdir(parents=True, exist_ok=True)
+        self.strict_warnings = False
         self.simulator = None
         self.cases = []
         try:
@@ -230,27 +256,65 @@ class Runner:
             self.readable(name, log)
         print(f"END {name}: exit {code}", flush=True)
         if code:
-            lines = log.read_text(errors="replace").splitlines()
-            useful = [l for l in lines if re.search(r"error:|failed|Error|must be enabled", l)]
-            print("\n".join((useful or lines[-30:])[-40:]), flush=True)
+            with contextlib.suppress(OSError):
+                lines = log.read_text(errors="replace").splitlines()
+                useful = [line for line in lines if re.search(r"error:|failed|Error|must be enabled", line)]
+                print("\n".join((useful or lines[-30:])[-40:]), flush=True)
             raise CheckFailed(f"{name} failed ({code}); see {log}")
 
     def readable(self, name, log):
         """Presentation is separate; it can neither replace the producer's exit status nor hold the run."""
         if not shutil.which("xcbeautify"):
             return
-        with log.open() as source, (self.output / f"{name}.readable.log").open("w") as target:
-            try:
+        try:
+            with log.open() as source, (self.output / f"{name}.readable.log").open("w") as target:
                 subprocess.run(["xcbeautify"], stdin=source, stdout=target, stderr=subprocess.STDOUT,
                                check=False, timeout=self.config.get("formatter_timeout_seconds", 120))
-            except subprocess.TimeoutExpired:
-                print(f"NOTE {name}: readable log abandoned; the raw log is complete", flush=True)
+        except subprocess.TimeoutExpired:
+            print(f"NOTE {name}: readable log abandoned; the raw log is complete", flush=True)
+        except OSError as error:
+            print(f"NOTE {name}: readable log unavailable: {error}", flush=True)
+
+    def compile(self, name, args):
+        try:
+            self.run(name, args)
+        except BaseException:
+            self.record_warnings(name)
+            raise
+        warnings = self.record_warnings(name)
+        if not self.strict_warnings:
+            return
+        if "error" in warnings:
+            raise CheckFailed(f"Cannot check compiler warnings for {name}: {warnings['error']}")
+        source = warnings["source"]
+        if source:
+            raise CheckFailed(f"{name}: {len(source)} compiler warning(s) in project sources; see {warnings['log']}")
+
+    def record_warnings(self, name):
+        log = self.output / f"{name}.log"
+        warnings = {"enforced": self.strict_warnings, "log": str(log)}
+        self.report["warnings"] = warnings
+        try:
+            warnings.update(scan_warnings(log, self.root))
+        except (OSError, RuntimeError) as error:
+            warnings["error"] = str(error)
+            print(f"WARNINGS {name}: warnings unavailable: {error}", flush=True)
+            return warnings
+        source = warnings["source"]
+        print(f"WARNINGS {name}: {len(source)} source, {len(warnings['other'])} other", flush=True)
+        for line in source[:8]:
+            print(line, flush=True)
+        return warnings
+
+    @property
+    def derived_data(self):
+        return (self.output if self.strict_warnings else self.cache) / "DerivedData"
 
     def xcode_arguments(self, configuration=None):
         cfg = self.config
         container = ["-workspace", cfg["workspace"]] if cfg.get("workspace") else ["-project", cfg["project"]]
         args = ["xcodebuild", *container, "-scheme", cfg["scheme"],
-                "-configuration", configuration or cfg["configuration"], "-derivedDataPath", str(self.cache / "DerivedData"),
+                "-configuration", configuration or cfg["configuration"], "-derivedDataPath", str(self.derived_data),
                 "-clonedSourcePackagesDirPath", str(self.cache / "SourcePackages"),
                 "-onlyUsePackageVersionsFromResolvedFile"]
         if cfg.get("trust_locked_macros"):
@@ -267,19 +331,19 @@ class Runner:
 
     def build_for_testing(self):
         """The one compilation of a run: the app and both test bundles."""
-        self.run("build-for-testing", self.test_plan_arguments() + self.build_settings() + [
+        self.compile("build-for-testing", self.test_plan_arguments() + self.build_settings() + [
             "-destination", "generic/platform=iOS Simulator", "build-for-testing"])
 
     def build_app(self):
         """A project with no test targets has no test bundles to build."""
-        self.run("build", self.xcode_arguments() + self.build_settings() + [
+        self.compile("build", self.xcode_arguments() + self.build_settings() + [
             "-destination", "generic/platform=iOS Simulator", "build"])
 
     def build_release(self):
         """The app a user gets: Release configuration, no test bundles, no Debug-only switches."""
-        self.run("build-release", self.xcode_arguments("Release") + self.build_settings() + [
+        self.compile("build-release", self.xcode_arguments("Release") + self.build_settings() + [
             "-destination", "generic/platform=iOS Simulator", "build"])
-        products = self.cache / "DerivedData/Build/Products/Release-iphonesimulator"
+        products = self.derived_data / "Build/Products/Release-iphonesimulator"
         self.report["release_app"] = str(products / (self.config["scheme"] + ".app"))
         print(f"APP {self.report['release_app']}", flush=True)
 
@@ -441,8 +505,11 @@ class Runner:
         if change and self.config.get("sdd") == "openspec":
             self.run("change", ["scripts/spec", "validate", change, "--type", "change", "--strict", "--json", "--no-interactive"])
 
-    def perform(self, action, slot, only=(), pattern=None):
+    def perform(self, action, slot, only=(), pattern=None, strict_warnings=False):
         cfg = self.config
+        warnings = cfg.get("warnings")
+        self.strict_warnings = strict_warnings or (action == "verify" and isinstance(warnings, dict)
+                                                   and warnings.get("enforced") is True)
         unit, ui, split = configured_targets(cfg)
         if action == "quick" and not split:
             raise CheckFailed("quick: name `unit_test_targets` and `ui_test_targets` in config/agent-build.json; "
@@ -526,12 +593,16 @@ def main():
     parser.add_argument("--only", action="append", default=[], metavar="TARGET[/SUITE[/TEST]]",
                         help="test: run only this target, suite or test; repeatable")
     parser.add_argument("--filter", metavar="REGEX", help="test-core: run only the package tests that match")
+    parser.add_argument("--strict-warnings", action="store_true",
+                        help="compile with fresh DerivedData and fail on warnings in project sources")
     options = parser.parse_args()
     action = options.action
     if options.only and action != "test":
         parser.error("--only belongs to the test action")
     if options.filter and action != "test-core":
         parser.error("--filter belongs to the test-core action")
+    if options.strict_warnings and action not in COMPILE_ACTIONS:
+        parser.error("--strict-warnings requires build, build-release, test, quick or verify")
     if action == "doctor":
         doctor()
         return
@@ -544,7 +615,7 @@ def main():
 
     print(f"RUN {runner.output}", flush=True)
     try:
-        runner.perform(action, slot, options.only, options.filter)
+        runner.perform(action, slot, options.only, options.filter, strict_warnings=options.strict_warnings)
         if source_fingerprint(ROOT) != runner.report["source_fingerprint"]:
             raise CheckFailed("Inputs changed during verification; rerun after edits finish")
         runner.report["status"] = "passed"

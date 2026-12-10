@@ -40,3 +40,9 @@ Close the report with three numbers: tests over a budget, tests that break a rul
 ## Turning enforcement on
 
 When the report is empty, whoever emptied it sets `"enforced": true` and says so in the testing document; the owner agreed to that with the first decision. From then on a test over its budget fails the run.
+
+## Compiler warnings
+
+During installation, reuse a fresh-build report from the installed runner for the current inputs and the same scheme, configuration, build targets and test plan. Otherwise run `scripts/build --strict-warnings` on the current checkout. This uses fresh DerivedData and compiles the configured Xcode targets without booting a simulator. The `REPORT` line points to the manifest. Use `warnings.source` and the run ID if `commands` shows Xcode completed with exit code `0`, including when the warning gate failed. An incomplete or failed Xcode build, `warnings.error` or a missing scan leaves the baseline unknown.
+
+If the owner agreed to a new opt-in after a clean baseline, set `warnings.enforced` to `true` when that build reports zero source warnings and record the decision in the testing document. Until then use report-only mode. Use the same fresh-build command to confirm the baseline after fixes. Preserve an already agreed enforcement setting on reruns.

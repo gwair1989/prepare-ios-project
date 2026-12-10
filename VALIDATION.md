@@ -150,3 +150,14 @@ Exercised the [Reader examples](references/acceptance.md#work-on-a-prepared-proj
 | Checking prevention | A fresh session linked the subsequent review and the actual failing and passing two-store runs from the original cause's row. It kept the cause open because the repair had been demonstrated only in the separate test fixture. Historical entries stayed intact and the project checker passed. |
 
 The XCTest examples ran through the project's SwiftPM command on macOS. The session behavior checks used Codex and lightweight Markdown. The iOS simulator, Claude Code, OpenSpec and Spec Kit were outside this run.
+
+## Compiler warning gate — 2026-12-10
+
+Exercised the bundled runner on disposable SwiftUI projects with Xcode 27.2. One scheme built only the app. The second built the app and an XCTest target. In each case the project emitted one unused-constant warning, the two strict runs used distinct DerivedData directories with identical source fingerprints, and the corrected strict build passed.
+
+| Check | Observed outcome |
+| --- | --- |
+| Package | Package validator, 80 harness tests including seven compiler-warning tests, and the SwiftPM integration test passed. The harness suite also passed on system Python 3.9.6. |
+| App-only `scripts/build` | Report-only build exited `0` with one source warning (`20261210-141449-ff1adcd2a7`). Strict builds exited `1` with the same warning (`20261210-141456-0087da8f4f`, `20261210-141501-d9dd297348`). The corrected strict build exited `0` (`20261210-141507-2bf863f707`). |
+| `scripts/build` with XCTest target | Report-only build exited `0` and reported the test-source warning (`20261210-141750-39a6b5608f`). Strict builds exited `1` (`20261210-141755-3467702b5b`, `20261210-141801-03f4e1cbe5`). The corrected strict build exited `0` with zero source warnings and two nonblocking diagnostics (`20261210-141806-5611c1f2f6`). |
+| Configured strict `scripts/verify` | The corrected fixture passed with `warnings.enforced` set to `true` (`20261210-141812-7010bac246`). `build-for-testing` and `test-without-building` shared the run's fresh DerivedData. One XCTest passed and the runner removed its owned simulator. SwiftFormat was stubbed in this fixture. |

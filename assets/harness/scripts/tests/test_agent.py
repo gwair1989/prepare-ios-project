@@ -168,6 +168,7 @@ def new_runner(directory="/nonexistent", **config):
     runner.cache = runner.root / "cache"
     runner.config = {"command_timeout_seconds": 30, **config}
     runner.report = {"commands": []}
+    runner.strict_warnings = False
     runner.simulator = None
     runner.cases = []
     return runner
@@ -300,7 +301,8 @@ class LadderTests(unittest.TestCase):
                                   "build-for-testing", "cleanup", "slot-released"])
 
     def test_options_of_another_level_are_refused_before_a_run_starts(self):
-        for arguments in (["verify", "--only", "ExampleTests"], ["test", "--filter", "Math"]):
+        for arguments in (["verify", "--only", "ExampleTests"], ["test", "--filter", "Math"],
+                          ["test-core", "--strict-warnings"], ["resolve", "--strict-warnings"]):
             with patch.object(sys, "argv", ["agent.py", *arguments]), \
                     patch.object(agent, "Runner", side_effect=AssertionError("a run started")), \
                     agent.contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -320,7 +322,7 @@ class LadderTests(unittest.TestCase):
         runner = new_runner(project="Example.xcodeproj", scheme="Example", configuration="Debug",
                             xcode_jobs=2)
         calls = []
-        runner.run = lambda name, args, timeout=None: calls.append((name, args))
+        runner.compile = lambda name, args: calls.append((name, args))
         runner.build_app()
         self.assertEqual([name for name, _ in calls], ["build"])
         self.assertEqual(calls[0][1][-1], "build")
@@ -340,7 +342,7 @@ class LadderTests(unittest.TestCase):
         runner = new_runner(project="Example.xcodeproj", scheme="Example", configuration="Debug",
                             xcode_jobs=4)
         calls = []
-        runner.run = lambda name, args, timeout=None: calls.append((name, args))
+        runner.compile = lambda name, args: calls.append((name, args))
         with patch.object(agent.platform, "machine", return_value="arm64"):
             runner.build_release()
         name, args = calls[0]
@@ -366,7 +368,7 @@ class LadderTests(unittest.TestCase):
                             xcode_jobs=4)
         runner.simulator = "EF420D33-9E28-4B7B-9F62-EE2C4BA93DC2"
         calls = []
-        runner.run = lambda name, args, timeout=None: calls.append((name, args))
+        runner.compile = lambda name, args: calls.append((name, args))
         with patch.object(agent.platform, "machine", return_value="arm64"):
             runner.build_for_testing()
             tests = runner.test_arguments(Path("/out/tests.xcresult"), ["-only-testing:ExampleTests"])
@@ -385,6 +387,122 @@ class LadderTests(unittest.TestCase):
             self.assertEqual(args[args.index("-testPlan") + 1], "Full CI")
         self.assertEqual(runner.report["test_plan"], "Full CI")
         self.assertEqual([word for word in build + tests if word in ("build", "test")], [])
+
+
+class WarningTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="warning tests [iOS] ")
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.source = f"{self.root}/App Sources/Main.swift:8:9: warning: unused constant"
+        self.calls = []
+
+    def build_runner(self, lines, name="run", failure=None, **config):
+        runner = new_runner(self.root, project="Example.xcodeproj", scheme="Example", configuration="Debug",
+                            xcode_jobs=2, **config)
+        runner.output = self.root / ".agent-local/runs" / name
+        runner.output.mkdir(parents=True)
+        runner.cache = self.root / ".agent-local/cache/test-toolchain"
+
+        def run(command, args):
+            self.calls.append(args)
+            if lines is not None:
+                (runner.output / f"{command}.log").write_text("\n".join(lines) + "\n")
+            if failure:
+                raise failure
+
+        runner.run = run
+        return runner
+
+    def perform(self, runner, action="build", **options):
+        with agent.contextlib.redirect_stdout(io.StringIO()) as output:
+            runner.perform(action, lambda: agent.contextlib.nullcontext(0), **options)
+        return output.getvalue()
+
+    def test_ordinary_build_reports_source_and_other_without_enforcing_even_with_verify_enabled(self):
+        dependency = f"{self.root}/.agent-local/cache/SourcePackages/checkouts/Lib/File.swift:3: warning: dependency"
+        linker = f"{self.root}/Example.xcodeproj: Example: ld: warning: linker"
+        sdk = "/Applications/Xcode.app/SDKs/System/header.h:9: warning: external"
+        runner = self.build_runner([self.source, self.source, "8 | code", "  | `- warning: unused constant",
+                                    linker, dependency, sdk], warnings={"enforced": True})
+
+        output = self.perform(runner)
+
+        self.assertIn("WARNINGS build: 1 source, 3 other", output)
+        self.assertIn(self.source, output)
+        warnings = runner.report["warnings"]
+        self.assertIs(warnings["enforced"], False)
+        self.assertEqual(warnings["source"], [self.source])
+        self.assertEqual(warnings["other"], [linker, dependency, sdk])
+        self.assertEqual(warnings["log"], str(runner.output / "build.log"))
+        args = self.calls[0]
+        self.assertEqual(args[args.index("-derivedDataPath") + 1], str(runner.cache / "DerivedData"))
+
+    def test_two_strict_builds_fail_with_warning_and_the_corrected_build_passes_using_fresh_paths(self):
+        runners = [self.build_runner([self.source], name) for name in ("first", "second")]
+        for runner in runners:
+            with self.assertRaisesRegex(agent.CheckFailed, "1 compiler warning.*in project sources"):
+                self.perform(runner, strict_warnings=True)
+            self.assertEqual(runner.report["warnings"]["source"], [self.source])
+            self.assertIs(runner.report["warnings"]["enforced"], True)
+
+        corrected = self.build_runner(["warning: AppIntents metadata skipped"], "corrected")
+        self.perform(corrected, strict_warnings=True)
+        self.assertEqual(corrected.report["warnings"]["source"], [])
+        for runner, args in zip([*runners, corrected], self.calls):
+            self.assertEqual(args[args.index("-derivedDataPath") + 1], str(runner.output / "DerivedData"))
+            self.assertEqual(args[args.index("-clonedSourcePackagesDirPath") + 1], str(runner.cache / "SourcePackages"))
+
+    def test_source_location_accepts_line_only_and_no_space_before_warning(self):
+        source = f"{self.root}/App/Bridge.mm:4:warning: source diagnostic"
+        runner = self.build_runner([source])
+        self.perform(runner)
+        self.assertEqual(runner.report["warnings"]["source"], [source])
+
+    def test_verify_requires_explicit_boolean_and_uses_the_same_derived_data_for_build_and_test(self):
+        for name, setting, enforced in [("enabled", {"enforced": True}, True),
+                                        ("disabled", {"enforced": False}, False),
+                                        ("unset", {}, False), ("string", {"enforced": "true"}, False)]:
+            with self.subTest(name=name):
+                runner = self.build_runner([], name, test_targets=["ExampleTests"], warnings=setting)
+                runner.preflight = lambda: None
+                runner.foreign_gate = lambda refuse: None
+                runner.simulator = "OWN"
+                runner.simulator_tests = lambda selectors: self.calls.append(runner.test_arguments(Path("test"), []))
+                runner.cleanup = lambda: None
+                self.perform(runner, "verify")
+
+                self.assertIs(runner.report["warnings"]["enforced"], enforced)
+                self.assertEqual(runner.report["warnings"]["log"], str(runner.output / "build-for-testing.log"))
+                expected = str((runner.output if enforced else runner.cache) / "DerivedData")
+                for args in self.calls[-2:]:
+                    self.assertEqual(args[args.index("-derivedDataPath") + 1], expected)
+
+    def test_unavailable_log_is_reported_and_only_blocks_a_strict_build(self):
+        ordinary = self.build_runner(None, "ordinary")
+        self.assertIn("warnings unavailable", self.perform(ordinary))
+        self.assertIn("error", ordinary.report["warnings"])
+        self.assertNotIn("source", ordinary.report["warnings"])
+
+        strict = self.build_runner(None, "strict")
+        with self.assertRaisesRegex(agent.CheckFailed, "Cannot check compiler warnings for build"):
+            self.perform(strict, strict_warnings=True)
+        self.assertIn("error", strict.report["warnings"])
+
+    def test_failed_build_keeps_its_error_and_reports_diagnostics_or_scan_error(self):
+        failure = agent.CheckFailed("build failed (65)")
+        for name, lines, key in [("readable", [self.source], "source"), ("unreadable", None, "error")]:
+            with self.subTest(name=name):
+                runner = self.build_runner(lines, name, failure=failure)
+                with self.assertRaisesRegex(agent.CheckFailed, r"build failed \(65\)"):
+                    self.perform(runner, strict_warnings=True)
+                self.assertIn(key, runner.report["warnings"])
+
+    def test_strict_release_prints_the_app_built_in_fresh_derived_data(self):
+        runner = self.build_runner([])
+        self.perform(runner, "build-release", strict_warnings=True)
+        self.assertEqual(runner.report["release_app"],
+                         str(runner.output / "DerivedData/Build/Products/Release-iphonesimulator/Example.app"))
 
 
 class ForeignSimulatorTests(unittest.TestCase):
